@@ -287,9 +287,27 @@ checks, and commit accepted work before moving to the next module.
 
 ## Running the Project
 
-The exact commands depend on the package files and scripts created
-during implementation. Once those files exist, add the verified
-installation and development commands here.
+Requires Node.js 18 or newer. Run the two apps in separate terminals.
+
+``` bash
+# Backend (http://localhost:5000)
+cd backend
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+npm install
+npm run dev
+
+# Frontend (http://localhost:5173)
+cd frontend
+cp .env.example .env        # sets VITE_API_BASE_URL=http://localhost:5000
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173/dashboard>. Use `localhost`, not `127.0.0.1`:
+the backend only allows the origin in `CORS_ORIGIN`.
+
+Tests: `npm test` inside `backend/` and inside `frontend/`.
+Dashboard API reference: `docs/api-dashboard.md`.
 
 Typical development arrangement:
 
