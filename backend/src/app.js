@@ -7,6 +7,7 @@ import config from './config/env.js';
 import notFound from './middleware/notFound.js';
 import errorHandler from './middleware/errorHandler.js';
 import healthRoutes from './modules/health/health.routes.js';
+import devRoutes from './modules/dev/dev.routes.js';
 
 const app = express();
 
@@ -41,6 +42,13 @@ app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 // documented API contract. Add new modules here as they are built
 // (zones, participants, readings, listings, trades, analytics...).
 app.use('/api', healthRoutes);
+
+// Dev/test-only reset endpoint for the mock repository layer. Never mounted
+// in production — this is the single gate that decides that (see
+// modules/dev/dev.routes.js docstring).
+if (!config.isProduction) {
+  app.use('/api', devRoutes);
+}
 
 // --- 404 + centralized error handling (must stay last, in this order) ---
 app.use(notFound);
