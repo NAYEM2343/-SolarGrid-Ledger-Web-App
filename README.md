@@ -287,9 +287,19 @@ checks, and commit accepted work before moving to the next module.
 
 ## Running the Project
 
-The exact commands depend on the package files and scripts created
-during implementation. Once those files exist, add the verified
-installation and development commands here.
+Frontend (verified in Task 03, Node 22 / npm 10):
+
+```
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+npm test           # Vitest + React Testing Library
+npm run build      # production build to frontend/dist
+```
+
+Frontend pages currently show clearly labelled sample data. Append
+`?state=loading` or `?state=empty` to any page URL to preview those states.
+Backend and database run commands will be added when those modules exist.
 
 Typical development arrangement:
 

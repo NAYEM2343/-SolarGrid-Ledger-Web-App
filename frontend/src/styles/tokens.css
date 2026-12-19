@@ -1,0 +1,59 @@
+/*
+ * SolarGrid Ledger design tokens (Task 03 mapped to Task 02 design system).
+ * Every visual value used by the app lives here; components and pages never
+ * hard-code colours or sizes.
+ */
+:root {
+  /* Colour: energy green (primary), sky blue (info), solar amber (accent), cool-green neutrals */
+  --color-bg: #f4f7f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef3f0;
+  --color-border: #d3ddd8;
+  --color-border-strong: #6f827a;
+  --color-text: #14211c;
+  --color-text-muted: #4b5c55;
+  --color-primary: #0d6b45;
+  --color-primary-hover: #0a5a3a;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #f2b01e;
+  --color-accent-soft: #fff2cf;
+  --color-success: #0d6b45;
+  --color-success-soft: #e1f3e9;
+  --color-warning: #6b4300;
+  --color-warning-soft: #fff2cf;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdeceb;
+  --color-info: #1a5fa6;
+  --color-info-soft: #e3edf9;
+  --color-focus: #1a5fa6;
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.375rem;
+  --font-size-2xl: 1.75rem;
+  --line-height-base: 1.55;
+  --line-height-tight: 1.25;
+
+  /* Space (4px scale) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shape */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-pill: 999px;
+  --shadow-raised: 0 1px 2px rgb(16 42 32 / 8%), 0 1px 1px rgb(16 42 32 / 4%);
+
+  /* Layout */
+  --header-height: 4rem;
+  --sidebar-width: 16.5rem;
+  --content-max-width: 78rem;
+}
