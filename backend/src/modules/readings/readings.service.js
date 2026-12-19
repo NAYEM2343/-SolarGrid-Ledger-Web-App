@@ -1,0 +1,77 @@
+import { KWH_UNIT } from '../../shared/constants.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { toUtcRange } from '../../shared/validation.js';
+
+export function createReadingsService(repository) {
+  const sourceMeta = () => ({
+    dataSource: repository.dataSource,
+    isDemoData: repository.isDemoData,
+  });
+
+  return {
+    async listReadings(filters) {
+      if (filters.zoneId !== undefined && !(await repository.getZoneById(filters.zoneId))) {
+        throw new NotFoundError(`Zone ${filters.zoneId} was not found.`);
+      }
+      if (
+        filters.participantId !== undefined &&
+        !(await repository.getParticipantById(filters.participantId))
+      ) {
+        throw new NotFoundError(`Participant ${filters.participantId} was not found.`);
+      }
+
+      const { items, total } = await repository.findReadings({
+        zoneId: filters.zoneId,
+        participantId: filters.participantId,
+        range: toUtcRange(filters),
+        status: filters.status,
+        page: filters.page,
+        limit: filters.limit,
+      });
+
+      return {
+        data: items,
+        meta: {
+          page: filters.page,
+          limit: filters.limit,
+          total,
+          totalPages: Math.ceil(total / filters.limit),
+          unit: KWH_UNIT,
+          filters: {
+            zoneId: filters.zoneId ?? null,
+            participantId: filters.participantId ?? null,
+            from: filters.from ?? null,
+            to: filters.to ?? null,
+            status: filters.status ?? null,
+          },
+          ...sourceMeta(),
+        },
+      };
+    },
+
+    // Zone and verification status are derived on the server: the zone comes
+    // from the participant's record, and every new reading starts unverified.
+    async createReading(input) {
+      const participant = await repository.getParticipantById(input.participantId);
+      if (!participant) {
+        throw new ValidationError([
+          { field: 'participantId', message: 'No participant exists with this ID.' },
+        ]);
+      }
+
+      if (await repository.readingExists(input.participantId, input.recordedAt)) {
+        throw new ConflictError(
+          'A reading for this participant at this time already exists.',
+          [{ field: 'recordedAt', message: 'Duplicate reading time for this participant.' }],
+        );
+      }
+
+      const reading = await repository.createReading({
+        ...input,
+        verificationStatus: 'unverified',
+      });
+
+      return { data: reading, meta: { unit: KWH_UNIT, ...sourceMeta() } };
+    },
+  };
+}
