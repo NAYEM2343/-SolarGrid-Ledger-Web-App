@@ -308,6 +308,8 @@ the backend only allows the origin in `CORS_ORIGIN`.
 
 Tests: `npm test` inside `backend/` and inside `frontend/`.
 Dashboard API reference: `docs/api-dashboard.md`.
+Marketplace API reference: `docs/api-marketplace.md` (open `/marketplace`;
+pick a demo participant to create, edit or cancel listings).
 
 Typical development arrangement:
 
