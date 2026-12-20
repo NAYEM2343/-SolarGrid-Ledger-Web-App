@@ -335,3 +335,82 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ---- Task 07 additions: forms, notices, pagination, link buttons ---- */
+a.btn {
+  text-decoration: none;
+}
+
+.btn--danger {
+  border-color: var(--color-negative);
+  background: var(--color-negative);
+  color: var(--color-on-primary);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: #7f1b18;
+}
+
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.field__error {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-negative);
+}
+
+.field__control[aria-invalid='true'] {
+  border: 2px solid var(--color-negative);
+}
+
+.notice--success {
+  background: var(--color-positive-bg);
+  border-color: var(--color-positive);
+  color: var(--color-positive);
+}
+
+.notice--error {
+  background: var(--color-negative-bg);
+  border-color: var(--color-negative);
+  color: var(--color-negative);
+}
+
+.notice--warning {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning);
+  color: var(--color-warning);
+}
+
+.notice__title {
+  font-weight: 700;
+}
+
+.notice ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+
+.badge--info {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pagination__status {
+  font-weight: 600;
+}
+
+.pagination__range {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}

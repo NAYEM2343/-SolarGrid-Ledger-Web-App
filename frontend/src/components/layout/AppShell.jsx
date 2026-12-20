@@ -15,6 +15,9 @@ export default function AppShell() {
             <NavLink to="/dashboard" className="app-nav__link">
               Dashboard
             </NavLink>
+            <NavLink to="/marketplace" className="app-nav__link">
+              Marketplace
+            </NavLink>
           </nav>
         </div>
       </header>

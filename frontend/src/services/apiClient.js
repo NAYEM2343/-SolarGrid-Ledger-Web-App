@@ -27,11 +27,18 @@ function buildUrl(path, params) {
   return `${API_BASE_URL}${path}${queryString ? `?${queryString}` : ''}`;
 }
 
-export async function apiGet(path, { params, signal } = {}) {
+export async function apiRequest(path, { method = 'GET', params, body, headers, signal } = {}) {
+  const hasBody = body !== undefined;
   let response;
   try {
     response = await fetch(buildUrl(path, params), {
-      headers: { Accept: 'application/json' },
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: hasBody ? JSON.stringify(body) : undefined,
       signal,
     });
   } catch (error) {
@@ -42,29 +49,33 @@ export async function apiGet(path, { params, signal } = {}) {
     });
   }
 
-  let body = null;
+  let json = null;
   try {
-    body = await response.json();
+    json = await response.json();
   } catch {
-    body = null;
+    json = null;
   }
 
-  if (!response.ok || body?.success === false) {
+  if (!response.ok || json?.success === false) {
     throw new ApiError({
       status: response.status,
-      code: body?.error?.code ?? 'HTTP_ERROR',
-      message: body?.error?.message ?? `The request failed with status ${response.status}.`,
-      details: body?.error?.details ?? [],
+      code: json?.error?.code ?? 'HTTP_ERROR',
+      message: json?.error?.message ?? `The request failed with status ${response.status}.`,
+      details: json?.error?.details ?? [],
     });
   }
 
-  if (body?.success !== true) {
+  if (json?.success !== true) {
     throw new ApiError({
       status: response.status,
       code: 'INVALID_RESPONSE',
-      message: 'The server returned a response the dashboard could not read.',
+      message: 'The server returned a response the app could not read.',
     });
   }
 
-  return { data: body.data, meta: body.meta ?? {} };
+  return { data: json.data, meta: json.meta ?? {} };
 }
+
+export const apiGet = (path, options) => apiRequest(path, { ...options, method: 'GET' });
+export const apiPost = (path, body, options) => apiRequest(path, { ...options, method: 'POST', body });
+export const apiPatch = (path, body, options) => apiRequest(path, { ...options, method: 'PATCH', body });
