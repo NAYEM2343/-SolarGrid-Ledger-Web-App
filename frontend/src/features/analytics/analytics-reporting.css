@@ -1,0 +1,69 @@
+/* Mapped to the project's design tokens in frontend/src/styles/tokens.css. */
+.sgl-analytics {
+  --sgl-surface: var(--color-surface);
+  --sgl-bg: var(--color-bg);
+  --sgl-text: var(--color-text);
+  --sgl-muted: var(--color-text-muted);
+  --sgl-border: var(--color-border);
+  --sgl-accent: var(--color-primary);
+  --sgl-on-accent: var(--color-on-primary);
+  --sgl-warn-bg: var(--color-warning-bg);
+  --sgl-danger: var(--color-negative);
+  --sgl-s0: var(--color-primary);
+  --sgl-s1: var(--color-warning);
+  --sgl-s2: var(--color-info);
+  --sgl-focus: var(--color-focus);
+  display: grid;
+  gap: var(--space-4);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4);
+  color: var(--sgl-text);
+}
+.sgl-card { background: var(--sgl-surface); border: 1px solid var(--sgl-border); border-radius: var(--radius-md); padding: var(--space-4); box-shadow: var(--shadow-sm); }
+.sgl-card h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
+.sgl-muted, .sgl-meta { color: var(--sgl-muted); font-size: var(--text-sm); }
+.sgl-banner { background: var(--sgl-warn-bg); border: 1px solid var(--sgl-border); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); margin: 0; }
+.sgl-summary { margin: var(--space-2) 0; }
+
+.sgl-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; }
+.sgl-field { display: grid; gap: var(--space-1); }
+.sgl-field input, .sgl-field select { min-height: 2.5rem; padding: var(--space-1) var(--space-2); font: inherit; }
+.sgl-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); grid-column: 1 / -1; }
+.sgl-field-error { color: var(--sgl-danger); margin: 0; grid-column: 1 / -1; }
+
+.sgl-btn { min-height: 2.5rem; padding: var(--space-1) 0.9rem; font: inherit; background: var(--sgl-surface); color: var(--sgl-text); border: 1px solid var(--sgl-border); border-radius: var(--radius-sm); cursor: pointer; }
+.sgl-btn[aria-pressed='true'] { background: var(--sgl-accent); color: var(--sgl-on-accent); border-color: var(--sgl-accent); }
+.sgl-btn--primary { background: var(--sgl-accent); color: var(--sgl-on-accent); border-color: var(--sgl-accent); }
+.sgl-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.sgl-analytics :is(button, input, select, [tabindex='0']):focus-visible { outline: 3px solid var(--sgl-focus); outline-offset: 2px; }
+.sgl-toggle { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
+
+.sgl-kpis { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: 0; }
+.sgl-kpis div { background: var(--sgl-surface); border: 1px solid var(--sgl-border); border-radius: var(--radius-md); padding: var(--space-3); box-shadow: var(--shadow-sm); }
+.sgl-kpis dt { color: var(--sgl-muted); font-size: var(--text-sm); }
+.sgl-kpis dd { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+
+.sgl-state { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--sgl-bg); margin: var(--space-2) 0; }
+.sgl-state--error { border: 1px solid var(--sgl-danger); }
+
+.sgl-chart { margin: 0; }
+.sgl-chart-scroll { overflow-x: auto; }
+.sgl-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; padding: 0; margin: 0 0 var(--space-2); font-size: var(--text-sm); }
+.sgl-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; vertical-align: middle; }
+.sgl-bar--0 { fill: var(--sgl-s0); background: var(--sgl-s0); }
+.sgl-bar--1 { fill: var(--sgl-s1); background: var(--sgl-s1); }
+.sgl-bar--2 { fill: var(--sgl-s2); background: var(--sgl-s2); }
+.sgl-grid { stroke: var(--sgl-border); stroke-width: 1; }
+.sgl-zero { stroke: var(--sgl-text); stroke-width: 1; }
+.sgl-axis { fill: var(--sgl-muted); font-size: 11px; }
+
+.sgl-table-wrap { overflow-x: auto; margin: var(--space-2) 0; }
+.sgl-table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+.sgl-table caption { text-align: left; font-weight: 600; padding: var(--space-1) 0; }
+.sgl-table th, .sgl-table td { border-bottom: 1px solid var(--sgl-border); padding: 0.4rem 0.6rem; text-align: left; white-space: nowrap; }
+.sgl-table .sgl-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 40rem) {
+  .sgl-analytics { padding: var(--space-2); }
+}

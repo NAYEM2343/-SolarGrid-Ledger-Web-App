@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "vitest run"
+    "test": "vitest run --exclude src/tests/analytics/**",
+    "test:analytics": "node --test src/tests/analytics/reporting.aggregations.test.js src/tests/analytics/reporting.routes.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

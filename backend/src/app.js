@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import { createDemoIdentity } from './middleware/demoIdentity.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createDefaultReportingRouter } from './modules/analytics/reporting/index.js';
 import { createListingsController } from './modules/listings/listings.controller.js';
 import { createListingsRouter } from './modules/listings/listings.routes.js';
 import { createListingsService } from './modules/listings/listings.service.js';
@@ -88,6 +89,16 @@ export function createApp({
   app.use('/api/readings', createReadingsRouter(readingsController));
   app.use('/api/trades', identity.optional, createTradesRouter({ tradeService }));
   app.use('/api/ledger', identity.optional, createLedgerRouter({ tradeService }));
+  app.use(
+    '/api/analytics',
+    identity.optional,
+    createDefaultReportingRouter({
+      repository,
+      marketplaceRepository: marketRepo,
+      tradeStore,
+      clock,
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));

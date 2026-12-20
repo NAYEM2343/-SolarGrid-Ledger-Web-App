@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell.jsx';
+import ReportingAnalyticsPage from '../features/analytics/pages/ReportingAnalyticsPage.jsx';
 import DashboardPage from '../features/dashboard/pages/DashboardPage.jsx';
 import LedgerPage from '../features/ledger/LedgerPage.jsx';
 import DemoIdentityBar from '../features/marketplace/components/DemoIdentityBar.jsx';
@@ -48,6 +49,7 @@ export default function App() {
             </DemoIdentityProvider>
           }
         />
+        <Route path="/analytics/reports" element={<ReportingAnalyticsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

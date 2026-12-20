@@ -47,6 +47,18 @@ completed trades in an energy ledger.
 -   Compare zone-wise completed trade count, energy traded, and
     settlement volume.
 
+### Analytics & Reporting
+
+-   Backend reporting endpoints under `/api/analytics` (`/energy`,
+    `/trades`, `/activity`, `/zones`, `/participants`) and frontend page
+    at `/analytics/reports`.
+-   See [docs/analytics-reporting.md](docs/analytics-reporting.md) for
+    endpoint contracts, counting rules, privacy, and MySQL guidance.
+-   Verified commands:
+    -   `cd backend && npm run test:analytics`
+    -   `cd backend && npm test`
+    -   `cd frontend && npx vitest run && npm run build`
+
 Login, registration, and user management are not counted as the three
 core graded features in the supplied project brief.
 

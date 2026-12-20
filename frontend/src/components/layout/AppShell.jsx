@@ -21,6 +21,9 @@ export default function AppShell() {
             <NavLink to="/ledger" className="app-nav__link">
               Ledger
             </NavLink>
+            <NavLink to="/analytics/reports" className="app-nav__link">
+              Analytics
+            </NavLink>
           </nav>
         </div>
       </header>
