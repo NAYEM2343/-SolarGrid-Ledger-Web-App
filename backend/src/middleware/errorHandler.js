@@ -1,3 +1,4 @@
+import { TradeError } from '../modules/trades/trade.errors.js';
 import { AppError } from '../shared/errors.js';
 import { errorBody } from '../shared/httpResponse.js';
 
@@ -12,7 +13,7 @@ export function createErrorHandler({ logger = console } = {}) {
   return (err, req, res, next) => {
     if (res.headersSent) return next(err);
 
-    if (err instanceof AppError) {
+    if (err instanceof AppError || err instanceof TradeError) {
       return res.status(err.status).json(errorBody(err.code, err.message, err.details));
     }
     if (err?.type === 'entity.parse.failed') {

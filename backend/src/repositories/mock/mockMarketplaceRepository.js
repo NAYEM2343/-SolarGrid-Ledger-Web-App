@@ -173,5 +173,16 @@ export function createMockMarketplaceRepository({
       Object.assign(listing, fields, { updatedAt: at.toISOString() });
       return toView(listing, at, await lookups());
     },
+
+    readRaw(id) {
+      const listing = listings.find((candidate) => String(candidate.id) === String(id));
+      return listing ? { ...listing } : null;
+    },
+
+    writeRaw(id, row) {
+      const idx = listings.findIndex((candidate) => String(candidate.id) === String(id));
+      if (idx >= 0) listings[idx] = { ...row };
+      else listings.push({ ...row });
+    },
   };
 }

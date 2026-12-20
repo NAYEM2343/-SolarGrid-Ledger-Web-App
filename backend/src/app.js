@@ -13,10 +13,13 @@ import { createParticipantsService } from './modules/participants/participants.s
 import { createReadingsController } from './modules/readings/readings.controller.js';
 import { createReadingsRouter } from './modules/readings/readings.routes.js';
 import { createReadingsService } from './modules/readings/readings.service.js';
+import { createTradeService } from './modules/trades/trade.service.js';
+import { createLedgerRouter, createTradesRouter } from './modules/trades/trades.routes.js';
 import { createZonesController } from './modules/zones/zones.controller.js';
 import { createZonesRouter } from './modules/zones/zones.routes.js';
 import { createZonesService } from './modules/zones/zones.service.js';
 import { createMockMarketplaceRepository } from './repositories/mock/mockMarketplaceRepository.js';
+import { createMockTradeStore } from './repositories/mock/mockTradeStore.js';
 import { DEMO_IDENTITY_HEADER } from './shared/constants.js';
 import { sendSuccess } from './shared/httpResponse.js';
 
@@ -39,7 +42,7 @@ export function createApp({
     cors({
       origin: config.corsOrigin,
       methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', DEMO_IDENTITY_HEADER],
+      allowedHeaders: ['Content-Type', DEMO_IDENTITY_HEADER, 'Idempotency-Key'],
     }),
   );
   if (config.nodeEnv !== 'test') app.use(morgan('dev'));
@@ -66,11 +69,25 @@ export function createApp({
   const participantsController = createParticipantsController(
     createParticipantsService({ energyRepository: repository, marketplaceRepository: marketRepo, clock }),
   );
+  const tradeStore = createMockTradeStore({
+    listingPort: {
+      runExclusive: marketRepo.runExclusive,
+      read: marketRepo.readRaw,
+      write: marketRepo.writeRaw,
+    },
+  });
+  const tradeService = createTradeService({
+    store: tradeStore,
+    participants: { get: (id) => repository.getParticipantSync(id) },
+    clock,
+  });
 
   app.use('/api/zones', createZonesRouter(zonesController));
   app.use('/api/listings', createListingsRouter(listingsController, identity));
   app.use('/api/participants', createParticipantsRouter(participantsController));
   app.use('/api/readings', createReadingsRouter(readingsController));
+  app.use('/api/trades', identity.optional, createTradesRouter({ tradeService }));
+  app.use('/api/ledger', identity.optional, createLedgerRouter({ tradeService }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler({ logger }));
