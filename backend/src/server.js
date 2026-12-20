@@ -1,11 +1,11 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { loadConfig } from './config/env.js';
-import { createRepository } from './repositories/index.js';
+import { createRepositories } from './repositories/index.js';
 
 const config = loadConfig();
-const repository = createRepository(config);
-const app = createApp({ repository, config });
+const { energy: repository, marketplace: marketplaceRepository } = createRepositories(config);
+const app = createApp({ repository, marketplaceRepository, config });
 
 app.listen(config.port, () => {
   const note = repository.isDemoData ? ' (demonstration data)' : '';

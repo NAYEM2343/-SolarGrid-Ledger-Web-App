@@ -31,3 +31,17 @@ export class ConflictError extends AppError {
     this.name = 'ConflictError';
   }
 }
+
+export class UnauthorizedError extends AppError {
+  constructor(code = 'DEMO_IDENTITY_REQUIRED', message = 'Choose a demo participant to continue.', details = []) {
+    super(401, code, message, details);
+    this.name = 'UnauthorizedError';
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = 'This participant is not allowed to do that.', details = []) {
+    super(403, 'FORBIDDEN', message, details);
+    this.name = 'ForbiddenError';
+  }
+}

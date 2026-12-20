@@ -101,3 +101,47 @@ export function toUtcRange({ from, to } = {}) {
     endExclusive: to ? new Date(Date.parse(`${to}T00:00:00.000Z`) + DAY_MS) : null,
   };
 }
+
+// Optional decimal query value within [min, max]; `maxDecimals` limits the
+// precision (e.g. 3 for kWh, 2 for prices).
+export function optionalDecimal(query, field, errors, { min = 0, max, maxDecimals }) {
+  const raw = singleValue(query, field, errors);
+  if (raw === undefined) return undefined;
+  const limit = max === undefined ? '' : ` and ${max}`;
+  const message = `Must be a number between ${min}${limit}.`;
+  if (!/^\d+(\.\d+)?$/.test(raw)) {
+    errors.push({ field, message });
+    return undefined;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < min || (max !== undefined && value > max)) {
+    errors.push({ field, message });
+    return undefined;
+  }
+  if (maxDecimals !== undefined) {
+    const factor = 10 ** maxDecimals;
+    if (Math.abs(value * factor - Math.round(value * factor)) > 1e-6) {
+      errors.push({ field, message: `Use at most ${maxDecimals} decimal places.` });
+      return undefined;
+    }
+  }
+  return value;
+}
+
+export function optionalText(query, field, errors, { maxLength }) {
+  const raw = singleValue(query, field, errors);
+  if (raw === undefined) return undefined;
+  if (raw.length > maxLength) {
+    errors.push({ field, message: `Must be at most ${maxLength} characters.` });
+    return undefined;
+  }
+  return raw;
+}
+
+// Strict positive-integer path parameter (e.g. /listings/:id).
+export function parseIdParam(value, field = 'id') {
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    return { error: { field, message: 'Must be a positive whole number.' } };
+  }
+  return { value: Number(value) };
+}

@@ -12,6 +12,8 @@ import { fromMilliKwh, subtractKwh, toMilliKwh } from '../../shared/energy.js';
  *   getZoneById(id)                               -> Zone | null
  *   getParticipantById(id)                        -> Participant | null
  *   countParticipantsByZone()                     -> Map<zoneId, number>
+ *   listParticipants({ role, zoneId, q })         -> Participant[] (name order)
+ *   sumVerifiedSurplusKwh(participantId)          -> number (kWh, may be <= 0)
  *   aggregateReadingsByZone({ zoneId, range, status })
  *        -> [{ zoneId, readingCount, generatedKwh, consumedKwh,
  *              firstReadingAt, lastReadingAt }]   (only zones that have rows)
@@ -89,6 +91,29 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
     async getParticipantById(id) {
       const participant = participantById.get(id);
       return participant ? { ...participant } : null;
+    },
+
+    async listParticipants({ role, zoneId, q } = {}) {
+      const needle = q ? q.toLowerCase() : null;
+      return participants
+        .filter((participant) => role === undefined || participant.role === role)
+        .filter((participant) => zoneId === undefined || participant.zoneId === zoneId)
+        .filter((participant) => needle === null || participant.name.toLowerCase().includes(needle))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+        .map((participant) => ({ ...participant }));
+    },
+
+    // Verified surplus = SUM(generated - consumed) over this participant's
+    // VERIFIED readings only. Aggregated from meter_readings alone (no joins),
+    // so it can never be multiplied by other one-to-many tables.
+    async sumVerifiedSurplusKwh(participantId) {
+      let milli = 0;
+      for (const reading of readings) {
+        if (reading.participantId !== participantId) continue;
+        if (reading.verificationStatus !== 'verified') continue;
+        milli += toMilliKwh(reading.generatedKwh) - toMilliKwh(reading.consumedKwh);
+      }
+      return fromMilliKwh(milli);
     },
 
     async countParticipantsByZone() {

@@ -2,27 +2,46 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { createDemoIdentity } from './middleware/demoIdentity.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createListingsController } from './modules/listings/listings.controller.js';
+import { createListingsRouter } from './modules/listings/listings.routes.js';
+import { createListingsService } from './modules/listings/listings.service.js';
+import { createParticipantsController } from './modules/participants/participants.controller.js';
+import { createParticipantsRouter } from './modules/participants/participants.routes.js';
+import { createParticipantsService } from './modules/participants/participants.service.js';
 import { createReadingsController } from './modules/readings/readings.controller.js';
 import { createReadingsRouter } from './modules/readings/readings.routes.js';
 import { createReadingsService } from './modules/readings/readings.service.js';
 import { createZonesController } from './modules/zones/zones.controller.js';
 import { createZonesRouter } from './modules/zones/zones.routes.js';
 import { createZonesService } from './modules/zones/zones.service.js';
+import { createMockMarketplaceRepository } from './repositories/mock/mockMarketplaceRepository.js';
+import { DEMO_IDENTITY_HEADER } from './shared/constants.js';
 import { sendSuccess } from './shared/httpResponse.js';
 
 // Builds the Express app. Everything it needs is passed in, so tests can
 // supply their own repository, config, clock and logger.
 export function createApp({
   repository,
+  marketplaceRepository,
   config,
   clock = () => new Date(),
   logger = console,
 }) {
+  const marketRepo =
+    marketplaceRepository ??
+    createMockMarketplaceRepository({ energyRepository: repository, now: clock() });
   const app = express();
 
   app.use(helmet());
-  app.use(cors({ origin: config.corsOrigin }));
+  app.use(
+    cors({
+      origin: config.corsOrigin,
+      methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', DEMO_IDENTITY_HEADER],
+    }),
+  );
   if (config.nodeEnv !== 'test') app.use(morgan('dev'));
   app.use(express.json({ limit: '10kb' }));
 
@@ -39,7 +58,18 @@ export function createApp({
     clock,
   });
 
+  const identity = createDemoIdentity(repository);
+  const listingsController = createListingsController({
+    service: createListingsService({ marketplaceRepository: marketRepo, clock }),
+    clock,
+  });
+  const participantsController = createParticipantsController(
+    createParticipantsService({ energyRepository: repository, marketplaceRepository: marketRepo, clock }),
+  );
+
   app.use('/api/zones', createZonesRouter(zonesController));
+  app.use('/api/listings', createListingsRouter(listingsController, identity));
+  app.use('/api/participants', createParticipantsRouter(participantsController));
   app.use('/api/readings', createReadingsRouter(readingsController));
 
   app.use(notFoundHandler);
