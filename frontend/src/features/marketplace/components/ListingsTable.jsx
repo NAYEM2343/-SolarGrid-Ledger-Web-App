@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { formatCount, formatDateTimeUtc, formatKwh, formatPrice, PRICE_UNIT } from '../utils/format.js';
 import ListingStatusBadge from './ListingStatusBadge.jsx';
 
-export default function ListingsTable({ listings, actingParticipantId, isDemoData }) {
+export default function ListingsTable({ listings, actingParticipantId, actingParticipantRole, isDemoData, onBuy }) {
   const caption = `Energy listings${isDemoData ? ' (demonstration data)' : ''}`;
 
   return (
@@ -49,6 +49,14 @@ export default function ListingsTable({ listings, actingParticipantId, isDemoDat
                 <time dateTime={listing.expiresAt}>{formatDateTimeUtc(listing.expiresAt)}</time>
               </td>
               <td role="cell" data-label="" className="cell-action">
+                {onBuy &&
+                listing.status === 'open' &&
+                String(listing.seller.id) !== actingParticipantId &&
+                actingParticipantRole !== 'operator' ? (
+                  <button type="button" className="btn btn--primary" onClick={() => onBuy(listing)}>
+                    Buy
+                  </button>
+                ) : null}{' '}
                 <Link to={`/marketplace/${listing.id}`} className="btn">
                   View
                   <span className="visually-hidden">

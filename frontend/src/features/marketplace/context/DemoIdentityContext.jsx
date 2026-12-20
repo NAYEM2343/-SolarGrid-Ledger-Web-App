@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { setTradesActorProvider } from '../../../services/tradesApi.js';
 import { fetchParticipants } from '../services/marketplaceService.js';
 
 // DEMONSTRATION ONLY. There is no sign-in. This context remembers which
@@ -48,6 +49,10 @@ export function DemoIdentityProvider({ children }) {
     writeStored(next);
     setActing(next);
   }, []);
+
+  useEffect(() => {
+    setTradesActorProvider(() => actingParticipantId || null);
+  }, [actingParticipantId]);
 
   // A remembered id that the server no longer lists would only produce
   // "unknown participant" errors, so drop it.

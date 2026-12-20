@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Pagination from '../../../components/common/Pagination.jsx';
 import DemoDataNotice from '../../../components/feedback/DemoDataNotice.jsx';
@@ -8,13 +8,15 @@ import LoadingState from '../../../components/feedback/LoadingState.jsx';
 import { useZones } from '../../dashboard/hooks/useZones.js';
 import ListingFilters from '../components/ListingFilters.jsx';
 import ListingsTable from '../components/ListingsTable.jsx';
+import TradeForm from '../TradeForm.jsx';
 import { useDemoIdentity } from '../context/DemoIdentityContext.jsx';
 import { LISTINGS_PAGE_SIZE, useListings } from '../hooks/useListings.js';
 import { useListingFilters } from '../hooks/useListingFilters.js';
 import { formatCount } from '../utils/format.js';
 
 export default function MarketplacePage() {
-  const { actingParticipantId } = useDemoIdentity();
+  const { actingParticipantId, actingParticipant } = useDemoIdentity();
+  const [buyingListing, setBuyingListing] = useState(null);
   const { filters, apiFilters, applyFilters, setPage, resetFilters, hasActiveFilters } = useListingFilters();
   const zonesState = useZones();
   const { status, listings, meta, error, reload } = useListings(apiFilters, actingParticipantId);
@@ -49,7 +51,22 @@ export default function MarketplacePage() {
   } else {
     content = (
       <>
-        <ListingsTable listings={listings} actingParticipantId={actingParticipantId} isDemoData={meta.isDemoData === true} />
+        <ListingsTable
+          listings={listings}
+          actingParticipantId={actingParticipantId}
+          actingParticipantRole={actingParticipant?.role}
+          isDemoData={meta.isDemoData === true}
+          onBuy={(listing) => setBuyingListing(listing)}
+        />
+        {buyingListing ? (
+          <TradeForm
+            listing={buyingListing}
+            onTraded={() => {
+              reload();
+            }}
+            onClose={() => setBuyingListing(null)}
+          />
+        ) : null}
         <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} limit={LISTINGS_PAGE_SIZE} onPageChange={setPage} label="Listings pages" />
       </>
     );

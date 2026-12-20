@@ -1,6 +1,9 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell.jsx';
 import DashboardPage from '../features/dashboard/pages/DashboardPage.jsx';
+import LedgerPage from '../features/ledger/LedgerPage.jsx';
+import DemoIdentityBar from '../features/marketplace/components/DemoIdentityBar.jsx';
+import { DemoIdentityProvider, useDemoIdentity } from '../features/marketplace/context/DemoIdentityContext.jsx';
 import ListingDetailPage from '../features/marketplace/pages/ListingDetailPage.jsx';
 import ListingFormPage from '../features/marketplace/pages/ListingFormPage.jsx';
 import MarketplaceLayout from '../features/marketplace/pages/MarketplaceLayout.jsx';
@@ -17,6 +20,11 @@ function NotFoundPage() {
   );
 }
 
+function LedgerRoute() {
+  const { actingParticipantId } = useDemoIdentity();
+  return <LedgerPage key={actingParticipantId || 'none'} />;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -29,6 +37,17 @@ export default function App() {
           <Route path=":id" element={<ListingDetailPage />} />
           <Route path=":id/edit" element={<ListingFormPage mode="edit" />} />
         </Route>
+        <Route
+          path="/ledger"
+          element={
+            <DemoIdentityProvider>
+              <div className="marketplace">
+                <DemoIdentityBar />
+                <LedgerRoute />
+              </div>
+            </DemoIdentityProvider>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
