@@ -5,7 +5,9 @@ import morgan from 'morgan';
 import { checkDatabaseConnection } from './config/db.js';
 import { createDemoIdentity } from './middleware/demoIdentity.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createDefaultReportingRouter } from './modules/analytics/reporting/index.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createListingsController } from './modules/listings/listings.controller.js';
 import { createListingsRouter } from './modules/listings/listings.routes.js';
 import { createListingsService } from './modules/listings/listings.service.js';
@@ -132,9 +134,21 @@ export function createApp({
     isDemoData: repository.isDemoData,
   });
 
-  app.use('/api/zones', createZonesRouter(zonesController));
+  app.use('/api/auth', createAuthRouter({ energyRepository: repository }));
+  app.use(
+    '/api/admin',
+    createAdminRouter({
+      energyRepository: repository,
+      marketplaceRepository: marketRepo,
+      tradeStore,
+      dbPool,
+      identity,
+      clock,
+    }),
+  );
+  app.use('/api/zones', createZonesRouter(zonesController, identity));
   app.use('/api/listings', createListingsRouter(listingsController, identity));
-  app.use('/api/participants', createParticipantsRouter(participantsController));
+  app.use('/api/participants', createParticipantsRouter(participantsController, identity));
   app.use('/api/readings', createReadingsRouter(readingsController, identity));
   app.use(
     '/api/trades',

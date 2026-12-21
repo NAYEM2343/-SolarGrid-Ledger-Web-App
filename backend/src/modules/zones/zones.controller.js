@@ -1,4 +1,7 @@
+import { GRID_STATUSES } from '../../shared/constants.js';
+import { ValidationError } from '../../shared/errors.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
+import { parseIdParam } from '../../shared/validation.js';
 import { parseZoneSummaryQuery } from './zones.validation.js';
 
 export function createZonesController(service) {
@@ -10,6 +13,18 @@ export function createZonesController(service) {
     async summary(req, res) {
       const filters = parseZoneSummaryQuery(req.query);
       sendSuccess(res, await service.getSummary(filters));
+    },
+
+    async updateStatus(req, res) {
+      const { value: id, error } = parseIdParam(req.params.id);
+      if (error) throw new ValidationError([error]);
+      const gridStatus = req.body?.gridStatus;
+      if (typeof gridStatus !== 'string' || !GRID_STATUSES.includes(gridStatus)) {
+        throw new ValidationError([
+          { field: 'gridStatus', message: `Must be one of: ${GRID_STATUSES.join(', ')}.` },
+        ]);
+      }
+      sendSuccess(res, await service.updateZoneStatus(id, gridStatus));
     },
   };
 }

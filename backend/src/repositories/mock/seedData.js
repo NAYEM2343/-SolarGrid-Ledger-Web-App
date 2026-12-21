@@ -38,16 +38,16 @@ const ZONES = [
 // `profile` values only drive the reading generator; they are not exported.
 // `openingBalance` / `walletBalance` match database/seed/01_seed_demo_data.sql.
 const PEOPLE = [
-  { id: 1, name: 'Amina Rahman', role: 'prosumer', zoneId: 1, openingBalance: 400.0, walletBalance: 538.75, isActive: true, profile: { gen: 36, use: 15, battery: true } },
-  { id: 2, name: 'Tariq Hossain', role: 'prosumer', zoneId: 1, openingBalance: 350.0, walletBalance: 350.0, isActive: true, profile: { gen: 26, use: 17, battery: true } },
-  { id: 3, name: 'Selina Karim', role: 'consumer', zoneId: 1, openingBalance: 200.0, walletBalance: 106.34, isActive: true, profile: { gen: 0, use: 10, battery: false } },
-  { id: 4, name: 'Imran Chowdhury', role: 'prosumer', zoneId: 2, openingBalance: 300.0, walletBalance: 300.0, isActive: true, profile: { gen: 38, use: 16, battery: true } },
-  { id: 5, name: 'Farah Ahmed', role: 'prosumer', zoneId: 2, openingBalance: 220.0, walletBalance: 133.6, isActive: true, profile: { gen: 15, use: 18, battery: false } },
-  { id: 6, name: 'Jahid Mondal', role: 'consumer', zoneId: 2, openingBalance: 150.0, walletBalance: 104.91, isActive: true, profile: { gen: 0, use: 22, battery: false } },
-  { id: 7, name: 'Nusrat Jahan', role: 'prosumer', zoneId: 3, openingBalance: 280.0, walletBalance: 424.0, isActive: true, profile: { gen: 52, use: 22, battery: true } },
-  { id: 8, name: 'Rafiq Uddin', role: 'prosumer', zoneId: 3, openingBalance: 260.0, walletBalance: 260.0, isActive: true, profile: { gen: 30, use: 13, battery: false } },
-  { id: 9, name: 'Mitu Akter', role: 'consumer', zoneId: 3, openingBalance: 60.0, walletBalance: 2.4, isActive: true, profile: { gen: 0, use: 8, battery: false } },
-  { id: 10, name: 'Kamal Sarker', role: 'operator', zoneId: 1, openingBalance: 0.0, walletBalance: 0.0, isActive: true, profile: null },
+  { id: 1, name: 'Amina Rahman', email: 'amina.rahman@example.test', role: 'prosumer', zoneId: 1, openingBalance: 400.0, walletBalance: 538.75, isActive: true, profile: { gen: 36, use: 15, battery: true } },
+  { id: 2, name: 'Tariq Hossain', email: 'tariq.hossain@example.test', role: 'prosumer', zoneId: 1, openingBalance: 350.0, walletBalance: 350.0, isActive: true, profile: { gen: 26, use: 17, battery: true } },
+  { id: 3, name: 'Selina Karim', email: 'selina.karim@example.test', role: 'consumer', zoneId: 1, openingBalance: 200.0, walletBalance: 106.34, isActive: true, profile: { gen: 0, use: 10, battery: false } },
+  { id: 4, name: 'Imran Chowdhury', email: 'imran.chowdhury@example.test', role: 'prosumer', zoneId: 2, openingBalance: 300.0, walletBalance: 300.0, isActive: true, profile: { gen: 38, use: 16, battery: true } },
+  { id: 5, name: 'Farah Ahmed', email: 'farah.ahmed@example.test', role: 'prosumer', zoneId: 2, openingBalance: 220.0, walletBalance: 133.6, isActive: true, profile: { gen: 15, use: 18, battery: false } },
+  { id: 6, name: 'Jahid Mondal', email: 'jahid.mondal@example.test', role: 'consumer', zoneId: 2, openingBalance: 150.0, walletBalance: 104.91, isActive: true, profile: { gen: 0, use: 22, battery: false } },
+  { id: 7, name: 'Nusrat Jahan', email: 'nusrat.jahan@example.test', role: 'prosumer', zoneId: 3, openingBalance: 280.0, walletBalance: 424.0, isActive: true, profile: { gen: 52, use: 22, battery: true } },
+  { id: 8, name: 'Rafiq Uddin', email: 'rafiq.uddin@example.test', role: 'prosumer', zoneId: 3, openingBalance: 260.0, walletBalance: 260.0, isActive: true, profile: { gen: 30, use: 13, battery: false } },
+  { id: 9, name: 'Mitu Akter', email: 'mitu.akter@example.test', role: 'consumer', zoneId: 3, openingBalance: 60.0, walletBalance: 2.4, isActive: true, profile: { gen: 0, use: 8, battery: false } },
+  { id: 10, name: 'Kamal Sarker', email: 'kamal.sarker@example.test', role: 'operator', zoneId: 1, openingBalance: 0.0, walletBalance: 0.0, isActive: true, profile: null },
 ];
 
 // Small deterministic PRNG (mulberry32) so the seed never changes.

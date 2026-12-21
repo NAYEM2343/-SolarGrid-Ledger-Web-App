@@ -13,5 +13,17 @@ export function createParticipantsController(service) {
       if (error) throw new ValidationError([error]);
       sendSuccess(res, await service.getListingCapacity(value));
     },
+    async updateStatus(req, res) {
+      const { value: id, error } = parseIdParam(req.params.id);
+      if (error) throw new ValidationError([error]);
+      const raw = req.body?.isActive;
+      let isActive;
+      if (typeof raw === 'boolean') isActive = raw;
+      else if (raw === 0 || raw === 1) isActive = Boolean(raw);
+      else {
+        throw new ValidationError([{ field: 'isActive', message: 'Must be a boolean (true/false) or 0/1.' }]);
+      }
+      sendSuccess(res, await service.updateParticipantStatus(id, isActive, req.actor));
+    },
   };
 }

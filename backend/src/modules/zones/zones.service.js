@@ -15,6 +15,12 @@ export function createZonesService(repository) {
       return { data: zones, meta: { count: zones.length, ...sourceMeta() } };
     },
 
+    async updateZoneStatus(id, gridStatus) {
+      const updated = await repository.updateZoneStatus(id, gridStatus);
+      if (!updated) throw new NotFoundError(`Zone ${id} was not found.`);
+      return { data: updated, meta: sourceMeta() };
+    },
+
     // Zone-level energy summary plus overall totals for the same filters.
     //
     // Readings are aggregated per zone first (one table, no joins); zone

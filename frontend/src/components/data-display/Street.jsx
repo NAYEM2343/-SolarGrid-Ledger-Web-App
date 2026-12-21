@@ -1,221 +1,160 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { formatSignedKwh } from '../../features/dashboard/utils/format.js';
+import { num } from '../../services/liveApi.js';
 
-const STATUS_COLOR = {
-  online: '#22c55e',
-  degraded: '#f59e0b',
-  offline: '#ef4444',
-};
-
-/**
- * Live-data microgrid zone topology strip driven by `/api/zones` and `/api/zones/summary`.
- * Clicking a zone toggles the dashboard zone filter.
- */
 export default function Street({
+  hour = 12,
   zones = [],
-  zoneSummaries = [],
-  selectedZoneId = '',
-  onSelectZone = () => {},
+  summaries,
+  zoneSummaries,
+  pickedZoneId,
+  selectedZoneId,
+  onPick,
+  onSelectZone,
 }) {
-  const prefersReduced = useReducedMotion();
-
-  if (!zones || zones.length === 0) {
-    return null;
-  }
-
-  const summaryByZone = new Map(
-    (zoneSummaries ?? []).map((entry) => [String(entry.zoneId ?? entry.id), entry]),
-  );
-
-  const count = zones.length;
-  const nodeSpacing = 220;
-  const padX = 70;
-  const width = Math.max(640, padX * 2 + (count - 1) * nodeSpacing + 120);
-  const startX = (width - (count - 1) * nodeSpacing - 120) / 2;
-  const busY = 212;
+  const still = useReducedMotion();
+  const activeSummaries = summaries ?? zoneSummaries ?? [];
+  const activeZoneId = pickedZoneId ?? selectedZoneId ?? '';
+  const handlePick = onPick ?? onSelectZone ?? (() => {});
+  const sun = (hour - 6) / 12;
+  const day = Math.max(0, Math.sin(sun * Math.PI));
+  const items = zones.length
+    ? zones
+    : activeSummaries.map((s) => ({
+        id: s.zoneId ?? s.zone_id ?? s.id,
+        name: s.name ?? s.zoneName ?? s.zone_name,
+        gridStatus: s.gridStatus ?? s.grid_status ?? 'online',
+      }));
+  const count = Math.max(1, items.length);
+  const span = 680 / count;
 
   return (
-    <section className="street-panel card" aria-label="Microgrid zone topology">
-      <div className="street-panel__head">
-        <div>
-          <h2 className="street-panel__title">Microgrid topology</h2>
-          <p className="street-panel__hint">
-            Select a zone node to filter energy totals and meter readings.
-          </p>
-        </div>
-        {selectedZoneId ? (
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            onClick={() => onSelectZone('')}
-          >
-            Show all zones
-          </button>
-        ) : null}
-      </div>
-
+    <div className="street-wrap" role="region" aria-label="Microgrid zone topology">
       <svg
-        viewBox={`0 0 ${width} 258`}
+        viewBox="0 0 800 340"
         className="street-svg"
         role="group"
-        aria-label="Interactive microgrid zones"
+        aria-label="Live microgrid zone topology"
+        style={{
+          background: `radial-gradient(circle at ${Math.round(8 + sun * 84)}% ${Math.round(
+            48 - day * 30,
+          )}%, rgba(245,158,11,${0.18 + day * 0.32}), transparent 42%), linear-gradient(180deg, color-mix(in srgb, #1d4ed8 ${
+            day * 55
+          }%, #070b18) 0%, #0b1122 100%)`,
+        }}
       >
-        {/* Subtle solar arc */}
-        <path
-          d={`M ${padX} 74 Q ${width / 2} 10 ${width - padX} 74`}
-          fill="none"
-          stroke="var(--color-border-strong)"
-          strokeDasharray="4 6"
-          strokeWidth="1.5"
-        />
+        <defs>
+          <filter id="solarGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="8" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
         <motion.circle
-          cx={width / 2}
-          cy={42}
-          r={14}
-          fill="#f59e0b"
-          initial={prefersReduced ? false : { opacity: 0.75, scale: 0.9 }}
-          animate={prefersReduced ? { opacity: 0.95, scale: 1 } : { opacity: [0.8, 1, 0.8], scale: [0.95, 1.04, 0.95] }}
-          transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+          r="24"
+          fill="#fbbf24"
+          filter="url(#solarGlow)"
+          initial={{ cx: 60 + sun * 680, cy: 152 - day * 108, opacity: 0.35 + day * 0.65 }}
+          animate={{ cx: 60 + sun * 680, cy: 152 - day * 108, opacity: 0.35 + day * 0.65 }}
+          transition={{ type: 'spring', stiffness: 65, damping: 16 }}
         />
 
-        {/* Shared microgrid bus bar */}
-        <line
-          x1={padX - 18}
-          x2={width - padX + 18}
-          y1={busY}
-          y2={busY}
-          stroke="var(--color-border-strong)"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
+        {/* Shared Neighborhood DC/AC Microgrid Bus */}
+        <path d="M40 292H760" stroke="#1e293b" strokeWidth="10" strokeLinecap="round" />
+        <path d="M40 292H760" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="8 10" opacity="0.7" />
 
-        {zones.map((zone, i) => {
-          const id = String(zone.id);
-          const x = startX + i * nodeSpacing;
-          const cx = x + 60;
-          const summary = summaryByZone.get(id);
-          const net = Number(summary?.surplusKwh ?? 0);
-          const isSelected = String(selectedZoneId) === id;
-          const isSurplus = net >= 0;
-          const flowColor = isSurplus ? '#f59e0b' : '#22d3ee';
-          const statusColor = STATUS_COLOR[zone.gridStatus] ?? '#94a3b8';
-
-          const toggle = () => onSelectZone(isSelected ? '' : id);
+        {items.map((z, i) => {
+          const s = activeSummaries.find((x) => Number(x.zoneId ?? x.zone_id ?? x.id) === Number(z.id)) || {};
+          const gen = num(s.generatedKwh ?? s.totalGeneratedKwh ?? s.generated_kwh);
+          const use = num(s.consumedKwh ?? s.totalConsumedKwh ?? s.consumed_kwh);
+          const net = gen * (0.35 + day * 0.65) - use;
+          const cx = 60 + span * (i + 0.5);
+          const x = cx - 55;
+          const active = String(activeZoneId) === String(z.id);
+          const offline = (z.gridStatus ?? z.grid_status) === 'offline';
+          const flowColor = net >= 0 ? '#10b981' : '#f43f5e';
+          const label = z.name ?? z.zoneName ?? `Zone #${z.id}`;
 
           return (
-            <g
-              key={zone.id}
+            <motion.g
+              key={z.id}
+              className="street-node"
               role="button"
-              tabIndex={0}
-              className={`street-node${isSelected ? ' is-selected' : ''}`}
-              aria-pressed={isSelected}
-              aria-label={`${zone.name}, net ${formatSignedKwh(net)} kWh, grid ${zone.gridStatus}`}
-              onClick={toggle}
+              tabIndex="0"
+              aria-label={`${label}, net ${net.toFixed(1)} kWh`}
+              aria-pressed={active}
+              whileHover={still ? undefined : { y: -4 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              onClick={() => handlePick(active ? '' : String(z.id))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  toggle();
+                  handlePick(active ? '' : String(z.id));
                 }
               }}
             >
-              {/* Feeder wire between zone rooftop node and main bus */}
-              <line
-                x1={cx}
-                y1={164}
-                x2={cx}
-                y2={busY}
-                stroke={isSelected ? '#f59e0b' : 'var(--color-border-strong)'}
-                strokeWidth="2.5"
-              />
-
-              {/* Animated energy flow pulses */}
-              {!prefersReduced && [0, 1].map((n) => (
-                <motion.circle
-                  key={`${zone.id}-${n}-${isSurplus}`}
-                  cx={cx}
-                  r={3.5}
-                  fill={flowColor}
-                  initial={{ cy: isSurplus ? 168 : busY - 4, opacity: 0 }}
-                  animate={{ cy: isSurplus ? busY - 4 : 168, opacity: [0, 1, 0] }}
-                  transition={{
-                    duration: 1.6,
-                    delay: n * 0.8 + i * 0.15,
-                    repeat: Infinity,
-                    ease: 'linear',
-                  }}
-                />
-              ))}
-
-              {/* Solar roof triangle */}
+              {/* Rooftop PV Array */}
               <path
-                d={`M ${x + 6} 118 L ${cx} 82 L ${x + 114} 118 Z`}
-                fill="var(--color-surface-elevated)"
-                stroke={isSelected ? '#f59e0b' : 'var(--color-border-strong)'}
-                strokeWidth={isSelected ? 2.5 : 1.5}
-                strokeLinejoin="round"
+                d={`M${x} 188L${cx} 138L${x + 110} 188Z`}
+                fill={offline ? '#334155' : '#0f172a'}
+                stroke={active ? '#fbbf24' : '#38bdf8'}
+                strokeWidth={active ? 4 : 1.75}
               />
-              {/* Panel grid lines */}
               <path
-                d={`M ${x + 34} 102 H ${x + 86} M ${cx} 86 V 118`}
-                stroke={flowColor}
-                strokeOpacity="0.65"
+                d={`M${x + 26} 164H${x + 84}M${cx} 138V188`}
+                stroke="#38bdf8"
                 strokeWidth="1.2"
+                opacity={0.35 + day * 0.65}
               />
 
-              {/* Zone body card */}
+              {/* Structure Body */}
               <rect
                 x={x + 10}
-                y={118}
-                width={100}
-                height={46}
-                rx={6}
-                fill="var(--color-surface)"
-                stroke={isSelected ? '#f59e0b' : 'var(--color-border)'}
-                strokeWidth={isSelected ? 2.5 : 1.25}
+                y="188"
+                width="90"
+                height="58"
+                rx="4"
+                fill="#111827"
+                stroke={active ? '#fbbf24' : 'rgba(255,255,255,0.18)'}
+                strokeWidth={active ? 2.5 : 1.2}
+              />
+              <motion.rect
+                x={x + 42}
+                y="210"
+                width="26"
+                height="36"
+                rx="3"
+                animate={{ fill: day < 0.35 ? '#fbbf24' : '#1e293b' }}
+                transition={{ duration: 0.35 }}
               />
 
-              {/* Grid status dot */}
-              <circle cx={x + 24} cy={135} r={4} fill={statusColor} />
-              <text
-                x={cx + 5}
-                y={139}
-                textAnchor="middle"
-                fill="var(--color-text-muted)"
-                fontSize="10"
-                fontFamily="var(--font-mono)"
-              >
-                {zone.gridStatus}
-              </text>
+              {/* Feeder Wire */}
+              <path d={`M${cx} 246V292`} stroke={offline ? '#475569' : flowColor} strokeWidth="2.5" opacity="0.7" />
+              {!still &&
+                !offline &&
+                [0, 1, 2].map((n) => (
+                  <motion.circle
+                    key={`${n}-${net >= 0}`}
+                    cx={cx}
+                    r="4.5"
+                    fill={flowColor}
+                    filter="url(#solarGlow)"
+                    initial={{ cy: net >= 0 ? 246 : 292, opacity: 0 }}
+                    animate={{ cy: net >= 0 ? 292 : 246, opacity: [0, 1, 0] }}
+                    transition={{ duration: 1.25, delay: n * 0.4, repeat: Infinity, ease: 'linear' }}
+                  />
+                ))}
 
-              {/* Net surplus readout */}
-              <text
-                x={cx}
-                y={156}
-                textAnchor="middle"
-                fill={isSurplus ? '#f59e0b' : '#22d3ee'}
-                fontSize="11"
-                fontWeight="600"
-                fontFamily="var(--font-mono)"
-              >
-                {formatSignedKwh(net)} kWh
+              <text x={cx} y="320" textAnchor="middle" className="street-label">
+                {label} ({net >= 0 ? '+' : ''}
+                {net.toFixed(1)} kWh)
               </text>
-
-              {/* Zone label below bus */}
-              <text
-                x={cx}
-                y={238}
-                textAnchor="middle"
-                fill={isSelected ? 'var(--color-text)' : 'var(--color-text-secondary)'}
-                fontSize="12"
-                fontWeight={isSelected ? '700' : '600'}
-                fontFamily="var(--font-sans)"
-              >
-                {zone.name}
-              </text>
-            </g>
+            </motion.g>
           );
         })}
       </svg>
-    </section>
+    </div>
   );
 }

@@ -11,7 +11,7 @@ export function createReadingsController({ service, clock }) {
 
     async create(req, res) {
       const input = parseCreateReadingBody(req.body, clock());
-      sendSuccess(res, await service.createReading(input), 201);
+      sendSuccess(res, await service.createReading(input, req.actor ?? null), 201);
     },
 
     async verify(req, res) {

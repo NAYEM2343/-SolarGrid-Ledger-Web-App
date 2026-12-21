@@ -58,12 +58,32 @@ export function createReadingsService(repository) {
 
     // Zone and verification status are derived on the server: the zone comes
     // from the participant's record, and every new reading starts unverified.
-    async createReading(input) {
+    // When req.actor is supplied: normal users (prosumer/consumer) may only log
+    // readings for themselves; operators may log for any non-operator.
+    async createReading(input, actor = null) {
+      if (actor && (actor.role === 'prosumer' || actor.role === 'consumer')) {
+        if (Number(input.participantId) !== Number(actor.id)) {
+          throw new AppError(
+            403,
+            'OWNERSHIP_REQUIRED',
+            'Normal users can only log meter readings for their own account.',
+          );
+        }
+      }
+
       const participant = await repository.getParticipantById(input.participantId);
       if (!participant) {
         throw new ValidationError([
           { field: 'participantId', message: 'No participant exists with this ID.' },
         ]);
+      }
+
+      if (actor && actor.role === 'operator' && participant.role === 'operator') {
+        throw new AppError(
+          403,
+          'OPERATOR_NO_METER',
+          'Operators do not own meters; select a prosumer or consumer participant.',
+        );
       }
 
       if (await repository.readingExists(input.participantId, input.recordedAt)) {

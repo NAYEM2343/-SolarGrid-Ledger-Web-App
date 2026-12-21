@@ -29,6 +29,7 @@ const mapParticipant = (row) => ({
   id: Number(row.id),
   zoneId: Number(row.zone_id),
   name: row.full_name,
+  email: row.email ?? null,
   role: row.role,
   openingBalance: row.opening_balance,
   walletBalance: row.wallet_balance,
@@ -95,13 +96,49 @@ export function createMysqlEnergyRepository(pool) {
 
     async getParticipantById(id) {
       const [rows] = await pool.query(
-        `SELECT id, zone_id, full_name, role, opening_balance, wallet_balance, is_active, created_at
+        `SELECT id, zone_id, full_name, email, role, opening_balance, wallet_balance, is_active, created_at
            FROM participants
           WHERE id = ?
           LIMIT 1`,
         [id],
       );
       return rows[0] ? mapParticipant(rows[0]) : null;
+    },
+
+    async getParticipantByEmail(email) {
+      const needle = String(email ?? '').trim().toLowerCase();
+      if (!needle) return null;
+      const [rows] = await pool.query(
+        `SELECT id, zone_id, full_name, email, role, opening_balance, wallet_balance, is_active, created_at
+           FROM participants
+          WHERE LOWER(email) = ?
+          LIMIT 1`,
+        [needle],
+      );
+      return rows[0] ? mapParticipant(rows[0]) : null;
+    },
+
+    async updateZoneStatus(id, gridStatus) {
+      const [result] = await pool.query(
+        `UPDATE microgrid_zones
+            SET grid_status = ?
+          WHERE id = ?`,
+        [gridStatus, id],
+      );
+      if ((result?.affectedRows ?? 0) === 0) return null;
+      return this.getZoneById(id);
+    },
+
+    async updateParticipantStatus(id, isActive) {
+      const flag = isActive ? 1 : 0;
+      const [result] = await pool.query(
+        `UPDATE participants
+            SET is_active = ?
+          WHERE id = ?`,
+        [flag, id],
+      );
+      if ((result?.affectedRows ?? 0) === 0) return null;
+      return this.getParticipantById(id);
     },
 
     async listParticipants({ role, zoneId, q } = {}) {
@@ -121,7 +158,7 @@ export function createMysqlEnergyRepository(pool) {
       }
       const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
       const [rows] = await pool.query(
-        `SELECT id, zone_id, full_name, role, opening_balance, wallet_balance, is_active, created_at
+        `SELECT id, zone_id, full_name, email, role, opening_balance, wallet_balance, is_active, created_at
            FROM participants
           ${where}
           ORDER BY full_name ASC, id ASC`,

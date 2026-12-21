@@ -1,5 +1,5 @@
 import { LISTING_SELLER_ROLES } from '../../shared/constants.js';
-import { NotFoundError } from '../../shared/errors.js';
+import { NotFoundError, ValidationError } from '../../shared/errors.js';
 
 export function createParticipantsService({
   energyRepository,
@@ -67,6 +67,36 @@ export function createParticipantsService({
           canCreateListing: isSeller && capacity.availableKwh > 0,
         },
         meta: { unit: 'kWh', ...sourceMeta() },
+      };
+    },
+
+    async updateParticipantStatus(id, isActive, actor = null) {
+      const target = await energyRepository.getParticipantById(id);
+      if (!target) throw new NotFoundError(`Participant ${id} was not found.`);
+
+      if (actor && Number(actor.id) === Number(id) && !isActive) {
+        throw new ValidationError([
+          { field: 'isActive', message: 'Operators cannot deactivate their own account.' },
+        ]);
+      }
+
+      if (target.role === 'operator' && !isActive) {
+        throw new ValidationError([
+          { field: 'role', message: 'Only non-operator participants can be deactivated.' },
+        ]);
+      }
+
+      const updated = await energyRepository.updateParticipantStatus(id, isActive);
+      return {
+        data: {
+          id: updated.id,
+          name: updated.name,
+          email: updated.email ?? null,
+          role: updated.role,
+          zoneId: updated.zoneId,
+          isActive: Boolean(updated.isActive),
+        },
+        meta: sourceMeta(),
       };
     },
   };

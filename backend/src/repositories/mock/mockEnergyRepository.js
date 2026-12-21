@@ -96,6 +96,29 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
       return participant ? { ...participant } : null;
     },
 
+    async getParticipantByEmail(email) {
+      const needle = String(email ?? '').trim().toLowerCase();
+      if (!needle) return null;
+      const participant = participants.find(
+        (p) => typeof p.email === 'string' && p.email.trim().toLowerCase() === needle,
+      );
+      return participant ? { ...participant } : null;
+    },
+
+    async updateZoneStatus(id, gridStatus) {
+      const zone = zoneById.get(id);
+      if (!zone) return null;
+      zone.gridStatus = gridStatus;
+      return { ...zone };
+    },
+
+    async updateParticipantStatus(id, isActive) {
+      const participant = participantById.get(id);
+      if (!participant) return null;
+      participant.isActive = Boolean(isActive);
+      return { ...participant };
+    },
+
     getParticipantSync(id) {
       const participant = participantById.get(id);
       return participant ? { ...participant } : null;
