@@ -9,9 +9,21 @@ function NotReported() {
   );
 }
 
-export default function ReadingsTable({ readings, total, isDemoData }) {
+export default function ReadingsTable({
+  readings,
+  total,
+  isDemoData,
+  actingParticipant = null,
+  isOperator = false,
+  verifyingId = null,
+  deletingId = null,
+  onVerify = null,
+  onDelete = null,
+}) {
   const shown = readings.length;
   const caption = `Recent meter readings, newest first${isDemoData ? ' (demonstration data)' : ''}`;
+  const showActionsColumn =
+    Boolean(isOperator && onVerify) || Boolean(actingParticipant && onDelete);
 
   return (
     <section>
@@ -39,41 +51,84 @@ export default function ReadingsTable({ readings, total, isDemoData }) {
                 Battery (%)
               </th>
               <th scope="col">Verification</th>
+              {showActionsColumn ? (
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
-            {readings.map((reading) => (
-              <tr key={reading.id}>
-                <td>
-                  <time dateTime={reading.recordedAt}>{formatDateTimeUtc(reading.recordedAt)}</time>
-                </td>
-                <td>
-                  {reading.participantName}
-                  <br />
-                  <span className="table-sub">{reading.participantRole}</span>
-                </td>
-                <td>{reading.zoneName}</td>
-                <td className="is-numeric">{formatKwh(reading.generatedKwh)}</td>
-                <td className="is-numeric">{formatKwh(reading.consumedKwh)}</td>
-                <td className="is-numeric">{formatSignedKwh(reading.netKwh)}</td>
-                <td className="is-numeric">
-                  {reading.batteryStateOfChargePct === null ? (
-                    <NotReported />
-                  ) : (
-                    formatCount(reading.batteryStateOfChargePct)
-                  )}
-                </td>
-                <td>
-                  <span
-                    className={`badge badge--${
-                      reading.verificationStatus === 'verified' ? 'positive' : 'warning'
-                    }`}
-                  >
-                    {reading.verificationStatus === 'verified' ? 'Verified' : 'Unverified'}
-                  </span>
-                </td>
-              </tr>
-            ))}
+            {readings.map((reading) => {
+              const isUnverified = reading.verificationStatus === 'unverified';
+              const canVerify = isUnverified && isOperator && Boolean(onVerify);
+              const canDelete =
+                isUnverified &&
+                Boolean(onDelete) &&
+                Boolean(actingParticipant) &&
+                (isOperator || Number(reading.participantId) === Number(actingParticipant.id));
+
+              return (
+                <tr key={reading.id}>
+                  <td>
+                    <time dateTime={reading.recordedAt}>{formatDateTimeUtc(reading.recordedAt)}</time>
+                  </td>
+                  <td>
+                    {reading.participantName}
+                    <br />
+                    <span className="table-sub">{reading.participantRole}</span>
+                  </td>
+                  <td>{reading.zoneName}</td>
+                  <td className="is-numeric">{formatKwh(reading.generatedKwh)}</td>
+                  <td className="is-numeric">{formatKwh(reading.consumedKwh)}</td>
+                  <td className="is-numeric">{formatSignedKwh(reading.netKwh)}</td>
+                  <td className="is-numeric">
+                    {reading.batteryStateOfChargePct === null ? (
+                      <NotReported />
+                    ) : (
+                      formatCount(reading.batteryStateOfChargePct)
+                    )}
+                  </td>
+                  <td>
+                    <span
+                      className={`badge badge--${
+                        reading.verificationStatus === 'verified' ? 'positive' : 'warning'
+                      }`}
+                    >
+                      {reading.verificationStatus === 'verified' ? 'Verified' : 'Unverified'}
+                    </span>
+                  </td>
+                  {showActionsColumn ? (
+                    <td>
+                      {canVerify || canDelete ? (
+                        <div className="reading-actions">
+                          {canVerify ? (
+                            <button
+                              type="button"
+                              className="btn btn--primary btn--sm"
+                              disabled={verifyingId === reading.id || deletingId === reading.id}
+                              onClick={() => onVerify(reading.id)}
+                            >
+                              {verifyingId === reading.id ? 'Verifying…' : 'Verify'}
+                            </button>
+                          ) : null}
+                          {canDelete ? (
+                            <button
+                              type="button"
+                              className="btn btn--danger btn--sm"
+                              disabled={deletingId === reading.id || verifyingId === reading.id}
+                              onClick={() => onDelete(reading.id)}
+                            >
+                              {deletingId === reading.id ? 'Deleting…' : 'Delete'}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

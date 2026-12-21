@@ -200,7 +200,9 @@ describe('demo participant', () => {
     await chooseParticipant('Amina Rahman');
     await waitFor(() => expect(lastListingsCall()[1]).toMatchObject({ actingParticipantId: '1' }));
     expect(await screen.findByText('Your listing')).toBeInTheDocument();
-    expect(screen.getByText(/Acting as Amina Rahman, a prosumer/)).toBeInTheDocument();
+    expect(
+      screen.getByText((_, el) => el?.tagName === 'SPAN' && /Acting as Amina Rahman, a prosumer/.test(el.textContent ?? '')),
+    ).toBeInTheDocument();
   });
 
   it('survives a participants failure without breaking browsing', async () => {

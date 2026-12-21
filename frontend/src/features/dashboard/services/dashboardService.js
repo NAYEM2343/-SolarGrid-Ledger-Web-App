@@ -1,4 +1,4 @@
-import { apiGet } from '../../../services/apiClient.js';
+import { apiDelete, apiGet } from '../../../services/apiClient.js';
 
 // Each function resolves to { data, meta } exactly as returned by the API.
 
@@ -17,4 +17,12 @@ export function fetchReadings(
   { signal } = {},
 ) {
   return apiGet('/api/readings', { params: { zoneId, from, to, status, page, limit }, signal });
+}
+
+// DELETE /api/readings/:id: deletes an unverified reading (owner or operator only).
+export function deleteReading(id, participantId, { signal } = {}) {
+  return apiDelete(`/api/readings/${encodeURIComponent(id)}`, {
+    headers: participantId ? { 'X-Demo-Participant-Id': String(participantId) } : undefined,
+    signal,
+  });
 }

@@ -1,3 +1,4 @@
+import { withConnection } from '../../config/db.js';
 import { fromMilliKwh, toMilliKwh } from '../../shared/energy.js';
 import { PRICE_UNIT } from '../../shared/constants.js';
 import { tradeErrors as E, TradeError } from '../../modules/trades/trade.errors.js';
@@ -72,23 +73,33 @@ const mapLedgerView = (row) => ({
   ...mapTradeView(row),
 });
 
+function mapProcedureSignalError(err) {
+  const msg = String(err?.sqlMessage ?? err?.message ?? 'Trade could not be executed.');
+  switch (msg) {
+    case 'Requested quantity must be positive.':
+      return E.validation(msg);
+    case 'Listing not found.':
+      return E.listingNotFound();
+    case 'Listing is not open for trading.':
+      return E.listingUnavailable('not open or expired');
+    case 'Self-trading is not allowed.':
+      return E.selfTrade();
+    case 'Insufficient energy remaining on listing.':
+      return new TradeError('INSUFFICIENT_QUANTITY', 409, msg);
+    case 'Buyer cannot execute trades.':
+      return E.roleNotAllowed();
+    case 'Insufficient wallet balance.':
+      return new TradeError('INSUFFICIENT_BALANCE', 409, 'Buyer wallet balance is insufficient for this trade.');
+    default:
+      return new TradeError('LISTING_NOT_OPEN', 409, msg);
+  }
+}
+
 /**
  * MySQL 8.4 atomic trade & ledger service matching the Task 08 tradeService contract.
- * Schema (01_create_tables.sql):
- *   energy_listings (id, seller_id, quantity_kwh, remaining_kwh, price_per_kwh, status, expires_at)
- *   participants    (id, zone_id, full_name, role, wallet_balance, is_active)
- *   energy_ledger   (id, entry_type, listing_id, buyer_id, seller_id, zone_id,
- *                    quantity_kwh, unit_price, total_amount, idempotency_key,
- *                    reverses_ledger_id, reason, created_at)
- *
- * ACID Guarantees:
- *   - Dedicated connection per execute() call
- *   - READ COMMITTED + SELECT ... FOR UPDATE on listing row (serializes concurrent buyers)
- *   - Sorted-ID FOR UPDATE locks on buyer and seller wallets (prevents deadlocks)
- *   - Server-side SQL ROUND(qty * price_per_kwh, 2) from locked listing row
- *   - Optimistic WHERE guard on listing UPDATE (status='open' AND remaining_kwh=?)
- *   - DB-backed UNIQUE(buyer_id, idempotency_key) replay protection
- *   - ROLLBACK on any failure; connection always released in finally
+ * Reads from vw_energy_ledger_enriched and executes P2P trades via sp_execute_trade(),
+ * which owns its START TRANSACTION / COMMIT / ROLLBACK, FOR UPDATE locking, sorted
+ * wallet lock order, server-side ROUND(qty * price, 2), and append-only ledger insert.
  */
 export function createMysqlTradeService({ pool, clock = () => new Date() }) {
   const requireActor = (actor) => {
@@ -100,23 +111,52 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
     offset: Number.isInteger(offset) && offset > 0 ? offset : 0,
   });
 
-  async function fetchLedgerByIdempotencyKey(buyerId, key) {
-    const [rows] = await pool.query(
-      `SELECT e.id, e.entry_type, e.listing_id, e.buyer_id, e.seller_id, e.zone_id,
-              e.quantity_kwh, e.unit_price, e.total_amount, e.created_at,
-              b.full_name AS buyer_name, s.full_name AS seller_name,
-              CASE
-                WHEN e.entry_type = 'REVERSAL' THEN 'reversal'
-                WHEN EXISTS (SELECT 1 FROM energy_ledger r WHERE r.reverses_ledger_id = e.id)
-                  THEN 'reversed'
-                ELSE 'completed'
-              END AS effective_status
-         FROM energy_ledger e
-         JOIN participants b ON b.id = e.buyer_id
-         JOIN participants s ON s.id = e.seller_id
+  async function fetchLedgerByIdempotencyKey(executor, buyerId, key) {
+    const [rows] = await executor.query(
+      `SELECT e.ledger_id AS id,
+              e.entry_type,
+              e.listing_id,
+              e.buyer_id,
+              e.buyer_name,
+              e.seller_id,
+              e.seller_name,
+              e.zone_id,
+              e.quantity_kwh,
+              e.unit_price,
+              e.total_amount,
+              e.reverses_ledger_id,
+              e.reason,
+              e.effective_status,
+              e.created_at
+         FROM vw_energy_ledger_enriched e
         WHERE e.buyer_id = ? AND e.idempotency_key = ?
         LIMIT 1`,
       [buyerId, key],
+    );
+    return rows[0] ?? null;
+  }
+
+  async function fetchLedgerById(executor, ledgerId) {
+    const [rows] = await executor.query(
+      `SELECT e.ledger_id AS id,
+              e.entry_type,
+              e.listing_id,
+              e.buyer_id,
+              e.buyer_name,
+              e.seller_id,
+              e.seller_name,
+              e.zone_id,
+              e.quantity_kwh,
+              e.unit_price,
+              e.total_amount,
+              e.reverses_ledger_id,
+              e.reason,
+              e.effective_status,
+              e.created_at
+         FROM vw_energy_ledger_enriched e
+        WHERE e.ledger_id = ?
+        LIMIT 1`,
+      [ledgerId],
     );
     return rows[0] ?? null;
   }
@@ -177,177 +217,58 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
     const listingId = parseListingId(body?.listingId);
     const { milli, text: qtyText } = parseQuantity(body?.quantityKwh);
     const buyerId = Number(actor.id);
-    const now = clock();
-    const nowSql = toMysqlDatetime(now);
 
-    const conn = await pool.getConnection();
-    let rolledBack = false;
-    try {
-      await conn.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-      await conn.beginTransaction();
-
-      // 1. Lock the target listing row to serialize concurrent buyers.
-      const [listingRows] = await conn.query(
-        `SELECT l.id, l.seller_id, s.zone_id AS seller_zone_id, s.full_name AS seller_name,
-                l.price_per_kwh, l.remaining_kwh, l.status, l.expires_at
-           FROM energy_listings l
-           JOIN participants s ON s.id = l.seller_id
-          WHERE l.id = ?
-          FOR UPDATE`,
-        [listingId],
-      );
-      const listing = listingRows[0];
-      if (!listing) throw E.listingNotFound();
-      if (listing.status === 'cancelled') throw E.listingUnavailable('cancelled');
-      if (listing.status === 'filled') throw E.listingUnavailable('sold out');
-      if (listing.status !== 'open') throw E.listingUnavailable(String(listing.status));
-      if (listing.expires_at && new Date(toIsoUtc(listing.expires_at)) <= now) {
-        throw E.listingUnavailable('expired');
+    const resolveReplay = async (conn) => {
+      const existing = await fetchLedgerByIdempotencyKey(conn, buyerId, key);
+      if (!existing) return null;
+      const sameListing = Number(existing.listing_id) === listingId;
+      const sameQty = toMilliKwh(Number(existing.quantity_kwh)) === milli;
+      if (!sameListing || !sameQty) {
+        throw E.keyReused();
       }
+      return { trade: mapTradeView(existing), replayed: true };
+    };
 
-      const sellerId = Number(listing.seller_id);
-      if (sellerId === buyerId) throw E.selfTrade();
+    return withConnection(pool, async (conn) => {
+      // 1. Check idempotency replay before invoking the stored procedure.
+      const replayedResult = await resolveReplay(conn);
+      if (replayedResult) return replayedResult;
 
-      const remainingMilli = toMilliKwh(Number(listing.remaining_kwh));
-      if (remainingMilli <= 0) throw E.listingUnavailable('sold out');
-      if (milli > remainingMilli) {
-        throw E.insufficient(Number(listing.remaining_kwh), Number(qtyText));
-      }
-
-      // 2. Lock buyer and seller wallets in sorted ID order to prevent deadlocks.
-      const [idA, idB] = [buyerId, sellerId].sort((a, b) => a - b);
-      const [walletRows] = await conn.query(
-        `SELECT id, full_name, role, wallet_balance
-           FROM participants
-          WHERE id IN (?, ?)
-          ORDER BY id ASC
-          FOR UPDATE`,
-        [idA, idB],
-      );
-      const byId = new Map(walletRows.map((r) => [Number(r.id), r]));
-      const buyer = byId.get(buyerId);
-      const seller = byId.get(sellerId);
-      if (!buyer) throw E.unauthenticated();
-      if (buyer.role === 'operator') throw E.roleNotAllowed();
-      if (!seller) throw new Error(`Seller ${sellerId} missing for listing ${listingId}`);
-
-      // 3. Compute authoritative total strictly in SQL from the locked listing row.
-      const [[calc]] = await conn.query(
-        `SELECT ROUND(? * price_per_kwh, 2) AS total_amount
-           FROM energy_listings
-          WHERE id = ?`,
-        [qtyText, listingId],
-      );
-      const totalAmount = calc.total_amount;
-
-      if (Number(buyer.wallet_balance) < Number(totalAmount)) {
-        throw new TradeError(
-          'INSUFFICIENT_BALANCE',
-          409,
-          'Buyer wallet balance is insufficient for this trade.',
-        );
-      }
-
-      const remainingAfterMilli = remainingMilli - milli;
-      const remainingAfter = fromMilliKwh(remainingAfterMilli).toFixed(3);
-      const nextStatus = remainingAfterMilli === 0 ? 'filled' : 'open';
-
-      // 4. Update listing with belt-and-suspenders optimistic predicate.
-      const [upd] = await conn.query(
-        `UPDATE energy_listings
-            SET remaining_kwh = ?,
-                status = ?,
-                updated_at = ?
-          WHERE id = ?
-            AND status = 'open'
-            AND remaining_kwh = ?`,
-        [remainingAfter, nextStatus, nowSql, listingId, listing.remaining_kwh],
-      );
-      if (upd.affectedRows !== 1) {
-        throw new Error('Listing changed unexpectedly under lock.');
-      }
-
-      // 5. Update buyer and seller wallets.
-      await conn.query(
-        `UPDATE participants SET wallet_balance = wallet_balance - ? WHERE id = ?`,
-        [totalAmount, buyerId],
-      );
-      await conn.query(
-        `UPDATE participants SET wallet_balance = wallet_balance + ? WHERE id = ?`,
-        [totalAmount, sellerId],
-      );
-
-      // 6. Insert immutable append-only ledger record (UNIQUE buyer_id + idempotency_key).
-      let insertId;
+      // 2. Delegate transaction management, FOR UPDATE locking, balance checks,
+      //    and append-only ledger insert to sp_execute_trade (no outer beginTransaction).
       try {
-        const [ins] = await conn.query(
-          `INSERT INTO energy_ledger
-             (entry_type, listing_id, buyer_id, seller_id, zone_id,
-              quantity_kwh, unit_price, total_amount, idempotency_key, created_at)
-           VALUES ('P2P_TRADE', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            listingId,
-            buyerId,
-            sellerId,
-            listing.seller_zone_id,
-            qtyText,
-            listing.price_per_kwh,
-            totalAmount,
-            key,
-            nowSql,
-          ],
+        await conn.query(
+          'CALL sp_execute_trade(?, ?, ?, ?, @p_ledger_id, @p_total_amount)',
+          [listingId, buyerId, qtyText, key],
         );
-        insertId = ins.insertId;
       } catch (err) {
         if (err?.code === 'ER_DUP_ENTRY') {
-          await conn.rollback();
-          rolledBack = true;
-          const existing = await fetchLedgerByIdempotencyKey(buyerId, key);
-          if (existing) {
-            const sameListing = Number(existing.listing_id) === listingId;
-            const sameQty = toMilliKwh(Number(existing.quantity_kwh)) === milli;
-            if (!sameListing || !sameQty) {
-              throw E.keyReused();
-            }
-            return { trade: mapTradeView(existing), replayed: true };
-          }
+          const concurrentReplay = await resolveReplay(conn);
+          if (concurrentReplay) return concurrentReplay;
           throw E.keyReused();
+        }
+        if (err?.sqlState === '45000' || err?.errno === 1644) {
+          throw mapProcedureSignalError(err);
         }
         throw err;
       }
 
-      await conn.commit();
-
-      return {
-        trade: {
-          tradeId: Number(insertId),
-          listingId,
-          buyerId,
-          buyerName: buyer.full_name,
-          sellerId,
-          sellerName: seller.full_name,
-          zoneId: Number(listing.seller_zone_id),
-          quantityKwh: Number(qtyText),
-          pricePerKwh: Number(listing.price_per_kwh),
-          totalCredits: Number(totalAmount),
-          unit: PRICE_UNIT,
-          status: 'completed',
-          createdAt: now.toISOString(),
-        },
-        replayed: false,
-      };
-    } catch (err) {
-      if (!rolledBack) {
-        try {
-          await conn.rollback();
-        } catch {
-          // Ignore rollback failure on an already closed connection.
-        }
+      // 3. Read OUT parameters on the same pooled connection.
+      const [[out]] = await conn.query(
+        'SELECT @p_ledger_id AS ledgerId, @p_total_amount AS totalAmount',
+      );
+      const ledgerId = Number(out?.ledgerId);
+      if (!Number.isFinite(ledgerId) || ledgerId <= 0) {
+        throw new Error('sp_execute_trade did not return a valid ledger id.');
       }
-      throw err;
-    } finally {
-      conn.release();
-    }
+
+      const created = await fetchLedgerById(conn, ledgerId);
+      if (!created) {
+        throw new Error(`Committed ledger entry ${ledgerId} could not be reloaded.`);
+      }
+
+      return { trade: mapTradeView(created), replayed: false };
+    });
   }
 
   async function listTrades(actor, { role = 'all', limit, offset } = {}) {
@@ -373,19 +294,22 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
     }
 
     const [rows] = await pool.query(
-      `SELECT e.id, e.entry_type, e.listing_id, e.buyer_id, e.seller_id, e.zone_id,
-              e.quantity_kwh, e.unit_price, e.total_amount, e.created_at,
-              b.full_name AS buyer_name, s.full_name AS seller_name,
-              CASE
-                WHEN EXISTS (SELECT 1 FROM energy_ledger r WHERE r.reverses_ledger_id = e.id)
-                  THEN 'reversed'
-                ELSE 'completed'
-              END AS effective_status
-         FROM energy_ledger e
-         JOIN participants b ON b.id = e.buyer_id
-         JOIN participants s ON s.id = e.seller_id
+      `SELECT e.ledger_id AS id,
+              e.entry_type,
+              e.listing_id,
+              e.buyer_id,
+              e.buyer_name,
+              e.seller_id,
+              e.seller_name,
+              e.zone_id,
+              e.quantity_kwh,
+              e.unit_price,
+              e.total_amount,
+              e.effective_status,
+              e.created_at
+         FROM vw_energy_ledger_enriched e
         WHERE ${clauses.join(' AND ')}
-        ORDER BY e.created_at DESC, e.id DESC
+        ORDER BY e.created_at DESC, e.ledger_id DESC
         LIMIT ? OFFSET ?`,
       [...params, p.limit, p.offset],
     );
@@ -396,18 +320,21 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
   async function getTrade(actor, id) {
     requireActor(actor);
     const [rows] = await pool.query(
-      `SELECT e.id, e.entry_type, e.listing_id, e.buyer_id, e.seller_id, e.zone_id,
-              e.quantity_kwh, e.unit_price, e.total_amount, e.created_at,
-              b.full_name AS buyer_name, s.full_name AS seller_name,
-              CASE
-                WHEN EXISTS (SELECT 1 FROM energy_ledger r WHERE r.reverses_ledger_id = e.id)
-                  THEN 'reversed'
-                ELSE 'completed'
-              END AS effective_status
-         FROM energy_ledger e
-         JOIN participants b ON b.id = e.buyer_id
-         JOIN participants s ON s.id = e.seller_id
-        WHERE e.id = ?
+      `SELECT e.ledger_id AS id,
+              e.entry_type,
+              e.listing_id,
+              e.buyer_id,
+              e.buyer_name,
+              e.seller_id,
+              e.seller_name,
+              e.zone_id,
+              e.quantity_kwh,
+              e.unit_price,
+              e.total_amount,
+              e.effective_status,
+              e.created_at
+         FROM vw_energy_ledger_enriched e
+        WHERE e.ledger_id = ?
           AND e.entry_type = 'P2P_TRADE'
         LIMIT 1`,
       [id],
@@ -432,26 +359,29 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
     const whereParams = isOperator ? [] : [actor.id, actor.id];
 
     const [[countRow]] = await pool.query(
-      `SELECT COUNT(*) AS total FROM energy_ledger e ${where}`,
+      `SELECT COUNT(*) AS total FROM vw_energy_ledger_enriched e ${where}`,
       whereParams,
     );
 
     const [rows] = await pool.query(
-      `SELECT e.id, e.entry_type, e.listing_id, e.buyer_id, e.seller_id, e.zone_id,
-              e.quantity_kwh, e.unit_price, e.total_amount, e.reverses_ledger_id, e.reason,
-              e.created_at,
-              b.full_name AS buyer_name, s.full_name AS seller_name,
-              CASE
-                WHEN e.entry_type = 'REVERSAL' THEN 'reversal'
-                WHEN EXISTS (SELECT 1 FROM energy_ledger r WHERE r.reverses_ledger_id = e.id)
-                  THEN 'reversed'
-                ELSE 'completed'
-              END AS effective_status
-         FROM energy_ledger e
-         JOIN participants b ON b.id = e.buyer_id
-         JOIN participants s ON s.id = e.seller_id
+      `SELECT e.ledger_id AS id,
+              e.entry_type,
+              e.listing_id,
+              e.buyer_id,
+              e.buyer_name,
+              e.seller_id,
+              e.seller_name,
+              e.zone_id,
+              e.quantity_kwh,
+              e.unit_price,
+              e.total_amount,
+              e.reverses_ledger_id,
+              e.reason,
+              e.effective_status,
+              e.created_at
+         FROM vw_energy_ledger_enriched e
          ${where}
-        ORDER BY e.created_at DESC, e.id DESC
+        ORDER BY e.created_at DESC, e.ledger_id DESC
         LIMIT ? OFFSET ?`,
       [...whereParams, p.limit, p.offset],
     );
@@ -464,7 +394,7 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
            COALESCE(SUM(CASE WHEN seller_id = ? THEN quantity_kwh ELSE 0 END), 0) AS sold_kwh,
            COALESCE(SUM(CASE WHEN buyer_id = ? THEN total_amount ELSE 0 END), 0) AS spent_credits,
            COALESCE(SUM(CASE WHEN seller_id = ? THEN total_amount ELSE 0 END), 0) AS earned_credits
-           FROM energy_ledger
+           FROM vw_energy_ledger_enriched
           WHERE entry_type = 'P2P_TRADE'
             AND (buyer_id = ? OR seller_id = ?)`,
         [actor.id, actor.id, actor.id, actor.id, actor.id, actor.id],
@@ -488,16 +418,18 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
 
   async function listAllLedgerForReporting() {
     const [rows] = await pool.query(
-      `SELECT e.id, e.listing_id, e.seller_id, e.buyer_id, e.zone_id,
-              e.quantity_kwh, e.unit_price, e.total_amount, e.created_at,
-              CASE
-                WHEN e.entry_type = 'REVERSAL' THEN 'reversal'
-                WHEN EXISTS (SELECT 1 FROM energy_ledger r WHERE r.reverses_ledger_id = e.id)
-                  THEN 'reversed'
-                ELSE 'completed'
-              END AS effective_status
-         FROM energy_ledger e
-        ORDER BY e.created_at ASC, e.id ASC`,
+      `SELECT e.ledger_id AS id,
+              e.listing_id,
+              e.seller_id,
+              e.buyer_id,
+              e.zone_id,
+              e.quantity_kwh,
+              e.unit_price,
+              e.total_amount,
+              e.effective_status,
+              e.created_at
+         FROM vw_energy_ledger_enriched e
+        ORDER BY e.created_at ASC, e.ledger_id ASC`,
     );
     return rows.map((e) => ({
       id: Number(e.id),

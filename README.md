@@ -193,55 +193,40 @@ These SQL features must be connected to actual application pages/actions
 where applicable; unused standalone scripts are not sufficient evidence
 of integration.
 
-## Planned API
+## API Reference (Implemented)
 
-Base path: `/api`. Requests and responses use JSON. Dates use ISO 8601
-strings.
+Base path: `/api`. Requests and responses use JSON. Dates use ISO 8601 strings (UTC).
 
-  -----------------------------------------------------------------------------------
-  Method                  Endpoint                            Purpose
-  ----------------------- ----------------------------------- -----------------------
-  GET                     `/health`                           API health check
-
-  GET                     `/api/zones`                        List zones
-
-  GET                     `/api/zones/summary`                Zone-level energy
-                                                              summary
-
-  GET                     `/api/zones/:id`                    Zone details
-
-  GET                     `/api/participants`                 Search/list
-                                                              participants
-
-  GET                     `/api/participants/:id/profile`     Participant profile and
-                                                              CO₂ estimate
-
-  GET                     `/api/readings`                     List readings with
-                                                              filters
-
-  POST                    `/api/readings`                     Create a meter reading
-
-  GET                     `/api/listings`                     Search/filter energy
-                                                              listings
-
-  POST                    `/api/listings`                     Create an energy
-                                                              listing
-
-  PATCH                   `/api/listings/:id/cancel`          Cancel an eligible open
-                                                              listing
-
-  POST                    `/api/trades/execute`               Execute a P2P trade
-
-  GET                     `/api/trades/ledger`                Retrieve ledger entries
-
-  GET                     `/api/analytics/surplus-leaders`    Surplus leaders
-
-  GET                     `/api/analytics/unlisted-surplus`   Surplus without an
-                                                              active listing
-
-  GET                     `/api/analytics/zone-revenue`       Zone-wise settlement
-                                                              analytics
-  -----------------------------------------------------------------------------------
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/health` | API liveness check |
+| `GET` | `/health/ready` | Readiness check (distinguishes `mock` vs live MySQL connectivity) |
+| `GET` | `/api/zones` | List microgrid zones |
+| `GET` | `/api/zones/summary` | Zone-level energy summary (`zoneId`, `from`, `to`, `status`) |
+| `GET` | `/api/participants` | Search/list participants (`role`, `zoneId`, `q`, `page`, `limit`) |
+| `GET` | `/api/participants/:id/listing-capacity` | Verified surplus, committed kWh, and available listable kWh |
+| `GET` | `/api/readings` | List readings with filters and pagination |
+| `POST` | `/api/readings` | Create a meter reading (starts `unverified`) |
+| `PATCH` | `/api/readings/:id/verify` | Verify an unverified reading (demo identity required, operator only) |
+| `DELETE` | `/api/readings/:id` | Delete an unverified reading (demo identity required, owner or operator only) |
+| `GET` | `/api/listings` | Search/filter/sort energy listings |
+| `GET` | `/api/listings/:id` | Retrieve a single listing detail |
+| `POST` | `/api/listings` | Create an energy listing (demo identity required, prosumer only) |
+| `PATCH` | `/api/listings/:id` | Edit an open listing (demo identity required, seller only) |
+| `PATCH` | `/api/listings/:id/cancel` | Cancel an eligible open listing (demo identity required, seller only) |
+| `POST` | `/api/trades/quote` | Preview a trade quote with server-derived pricing |
+| `POST` | `/api/trades` | Execute a P2P trade atomically (`Idempotency-Key` required) |
+| `POST` | `/api/trades/execute` | Alias for `POST /api/trades` |
+| `GET` | `/api/trades` | List completed/reversed trades for the acting participant (or all for operator) |
+| `GET` | `/api/trades/:tradeId` | Retrieve a single trade detail |
+| `POST` | `/api/trades/:tradeId/reverse` | Append-only trade reversal (operator only, requires `reason`) |
+| `GET` | `/api/ledger` | Paginated append-only ledger entries and personal summary |
+| `POST` | `/api/ledger/:entryId/reverse` | Alias for appending a `REVERSAL` row for a ledger entry (operator only) |
+| `GET` | `/api/analytics/energy` | Period energy totals (`from`, `to`, `groupBy`, `zoneId`) |
+| `GET` | `/api/analytics/trades` | Period completed trades and weighted average price |
+| `GET` | `/api/analytics/activity` | Listing creation activity and listing/trade status summaries |
+| `GET` | `/api/analytics/zones` | Zone-wise comparison (no double counting) |
+| `GET` | `/api/analytics/participants` | Aliased participant summary (role-scoped PII protection) |
 
 ### Response Format
 

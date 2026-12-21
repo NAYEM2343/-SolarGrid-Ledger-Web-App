@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import DemoIdentityBar from '../../features/marketplace/components/DemoIdentityBar.jsx';
 import { API_BASE_URL } from '../../services/apiClient.js';
@@ -199,7 +200,14 @@ export default function AppShell() {
           <div className="app-global-identity">
             <DemoIdentityBar />
           </div>
-          <Outlet />
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+          >
+            <Outlet />
+          </motion.div>
         </main>
 
         <footer className="app-footer">

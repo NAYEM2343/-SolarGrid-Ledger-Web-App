@@ -25,9 +25,9 @@ export default function DemoIdentityBar() {
           Demo participant
         </h2>
         <p className="identity__text">
-          <strong>Demonstration mode: there is no sign-in.</strong> Select who you are acting as
-          (sent via <code>X-Demo-Participant-Id</code>). Server-side rules enforce all permissions,
-          balances, and surpluses.
+          <strong>Demonstration mode: there is no sign-in.</strong> This is not authentication.
+          Select who you are acting as (sent via <code>X-Demo-Participant-Id</code>). Server-side
+          rules enforce all permissions, balances, and surpluses.
         </p>
       </div>
 

@@ -1,5 +1,12 @@
 import { KWH_UNIT } from '../../shared/constants.js';
-import { AppError, ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import {
+  AppError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../shared/errors.js';
 import { toUtcRange } from '../../shared/validation.js';
 
 export function createReadingsService(repository) {
@@ -94,6 +101,47 @@ export function createReadingsService(repository) {
       });
 
       return { data: updated, meta: { unit: KWH_UNIT, ...sourceMeta() } };
+    },
+
+    // Delete an unverified reading (owner or active grid operator only).
+    async deleteReading(id, actor) {
+      if (!actor) {
+        throw new UnauthorizedError();
+      }
+
+      const existing = await repository.getReadingById(id);
+      if (!existing) {
+        throw new NotFoundError(`Reading ${id} was not found.`);
+      }
+
+      const isOwner = Number(existing.participantId) === Number(actor.id);
+      const isOperator = actor.role === 'operator';
+      if (!isOwner && !isOperator) {
+        throw new ForbiddenError('Only the reading owner or a grid operator can delete this meter reading.');
+      }
+
+      if (existing.verificationStatus === 'verified') {
+        throw new AppError(
+          409,
+          'CANNOT_DELETE_VERIFIED_READING',
+          'Verified meter readings cannot be deleted.',
+        );
+      }
+
+      const deleted = await repository.deleteReading(id);
+      if (!deleted) {
+        const latest = await repository.getReadingById(id);
+        if (!latest) {
+          throw new NotFoundError(`Reading ${id} was not found.`);
+        }
+        throw new AppError(
+          409,
+          'CANNOT_DELETE_VERIFIED_READING',
+          'Verified meter readings cannot be deleted.',
+        );
+      }
+
+      return { data: { id, deleted: true }, meta: { ...sourceMeta() } };
     },
   };
 }

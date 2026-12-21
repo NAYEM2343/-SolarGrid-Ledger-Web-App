@@ -1,6 +1,8 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { makeApp } from './helpers.js';
+import { createMockEnergyRepository } from '../repositories/mock/mockEnergyRepository.js';
+import { DEMO_IDENTITY_HEADER } from '../shared/constants.js';
+import { buildFixture, makeApp } from './helpers.js';
 
 const ids = (res) => res.body.data.map((reading) => reading.id);
 
@@ -232,5 +234,96 @@ describe('POST /api/readings', () => {
         details: [expect.objectContaining({ field: 'recordedAt' })],
       },
     });
+  });
+});
+
+describe('DELETE /api/readings/:id', () => {
+  it('requires demo identity', async () => {
+    const { app } = makeApp();
+    const res = await request(app).delete('/api/readings/4');
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects non-positive-integer ids', async () => {
+    const { app } = makeApp();
+    const res = await request(app)
+      .delete('/api/readings/abc')
+      .set(DEMO_IDENTITY_HEADER, '3');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 404 when reading does not exist', async () => {
+    const { app } = makeApp();
+    const res = await request(app)
+      .delete('/api/readings/999')
+      .set(DEMO_IDENTITY_HEADER, '3');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('returns 403 when actor is neither the reading owner nor an operator', async () => {
+    const { app } = makeApp();
+    // Reading 4 belongs to participant 3 and is unverified.
+    const res = await request(app)
+      .delete('/api/readings/4')
+      .set(DEMO_IDENTITY_HEADER, '1');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('returns 409 CANNOT_DELETE_VERIFIED_READING when deleting a verified reading', async () => {
+    const { app } = makeApp();
+    // Reading 1 belongs to participant 1 and is verified.
+    const res = await request(app)
+      .delete('/api/readings/1')
+      .set(DEMO_IDENTITY_HEADER, '1');
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CANNOT_DELETE_VERIFIED_READING');
+  });
+
+  it('allows the owner to delete their own unverified reading', async () => {
+    const { app } = makeApp();
+    const res = await request(app)
+      .delete('/api/readings/4')
+      .set(DEMO_IDENTITY_HEADER, '3');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      success: true,
+      data: { id: 4, deleted: true },
+    });
+
+    const listRes = await request(app).get('/api/readings?participantId=3');
+    expect(listRes.body.data.map((r) => r.id)).not.toContain(4);
+  });
+
+  it('allows an operator to delete another participant unverified reading', async () => {
+    const seed = buildFixture();
+    seed.participants.push({ id: 6, name: 'Grid Op', role: 'operator', zoneId: 1 });
+    const { app } = makeApp({ repository: createMockEnergyRepository({ seed }) });
+
+    const res = await request(app)
+      .delete('/api/readings/7')
+      .set(DEMO_IDENTITY_HEADER, '6');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      success: true,
+      data: { id: 7, deleted: true },
+    });
+
+    const listRes = await request(app).get('/api/readings?participantId=4');
+    expect(listRes.body.data.map((r) => r.id)).not.toContain(7);
+  });
+
+  it('prevents an operator from deleting a verified reading', async () => {
+    const seed = buildFixture();
+    seed.participants.push({ id: 6, name: 'Grid Op', role: 'operator', zoneId: 1 });
+    const { app } = makeApp({ repository: createMockEnergyRepository({ seed }) });
+
+    const res = await request(app)
+      .delete('/api/readings/1')
+      .set(DEMO_IDENTITY_HEADER, '6');
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CANNOT_DELETE_VERIFIED_READING');
   });
 });

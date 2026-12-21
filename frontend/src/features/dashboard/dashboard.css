@@ -183,6 +183,61 @@
   color: var(--color-text-muted);
 }
 
+/* ---- Live microgrid topology strip (Street.jsx) ---- */
+.street-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.street-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.street-panel__title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.street-panel__hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.street-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.street-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--transition-fast);
+}
+
+.street-node:hover rect,
+.street-node:hover path:first-of-type {
+  stroke: var(--color-primary);
+}
+
+.street-node:focus-visible rect {
+  stroke: var(--color-cyan);
+  stroke-width: 3;
+}
+
+.reading-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 @media (max-width: 40rem) {
   .zone-grid {
     grid-template-columns: 1fr;

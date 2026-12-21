@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { PlusIcon } from '../../../components/common/Icons.jsx';
 import Pagination from '../../../components/common/Pagination.jsx';
@@ -105,13 +106,20 @@ export default function MarketplacePage() {
         onReset={resetFilters}
       />
 
-      <section aria-labelledby="results-heading" aria-busy={status === 'loading'} className="marketplace__results">
+      <motion.section
+        aria-labelledby="results-heading"
+        aria-busy={status === 'loading'}
+        className="marketplace__results"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.26, ease: 'easeOut' }}
+      >
         <h2 id="results-heading">
           Listings
           {status === 'success' ? <span className="marketplace__count"> ({formatCount(meta.total)} found)</span> : null}
         </h2>
         {content}
-      </section>
+      </motion.section>
     </div>
   );
 }

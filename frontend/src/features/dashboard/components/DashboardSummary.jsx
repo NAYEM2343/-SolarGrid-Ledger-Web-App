@@ -21,6 +21,7 @@ export default function DashboardSummary({ period, totals, zoneName }) {
       </p>
       <dl className="stat-grid">
         <StatCard
+          index={0}
           label="Energy generated"
           value={formatKwh(totals.generatedKwh)}
           unit="kWh"
@@ -28,6 +29,7 @@ export default function DashboardSummary({ period, totals, zoneName }) {
           hint="Total generated across the matching readings."
         />
         <StatCard
+          index={1}
           label="Energy consumed"
           value={formatKwh(totals.consumedKwh)}
           unit="kWh"
@@ -35,6 +37,7 @@ export default function DashboardSummary({ period, totals, zoneName }) {
           hint="Total consumed across the matching readings."
         />
         <StatCard
+          index={2}
           label="Net surplus (generated − consumed)"
           value={formatSignedKwh(totals.surplusKwh)}
           unit="kWh"
@@ -42,6 +45,7 @@ export default function DashboardSummary({ period, totals, zoneName }) {
           hint={surplus.hint}
         />
         <StatCard
+          index={3}
           label="Meter readings"
           value={formatCount(totals.readingCount)}
           hint={`${formatCount(totals.participantCount)} participants in ${formatCount(totals.zoneCount)} ${

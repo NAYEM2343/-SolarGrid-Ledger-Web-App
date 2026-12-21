@@ -45,7 +45,7 @@ export function createApp({
   app.use(
     cors({
       origin: config.corsOrigin,
-      methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', DEMO_IDENTITY_HEADER, 'Idempotency-Key'],
       exposedHeaders: ['Idempotency-Replayed'],
     }),
@@ -154,6 +154,8 @@ export function createApp({
       marketplaceRepository: marketRepo,
       tradeStore,
       tradeService,
+      dbPool,
+      aliasSalt: config.reportingAliasSalt,
       clock,
     }),
   );

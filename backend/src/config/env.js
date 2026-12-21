@@ -57,5 +57,6 @@ export function loadConfig(env = process.env) {
     corsOrigin,
     dataSource,
     db,
+    reportingAliasSalt: env.REPORTING_ALIAS_SALT ?? 'change-me-demo-salt',
   };
 }

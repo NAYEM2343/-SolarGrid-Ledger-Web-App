@@ -32,7 +32,7 @@ export const DEFAULT_LISTING_SORT = 'newest';
 export const LISTING_SELLER_ROLES = Object.freeze(['prosumer']);
 
 export const MIN_LISTING_KWH = 0.001;
-export const MAX_LISTING_KWH = 10_000;
+export const MAX_LISTING_KWH = 100_000;
 export const MIN_PRICE_PER_KWH = 0.01;
 export const MAX_PRICE_PER_KWH = 1000;
 export const PRICE_UNIT = 'credits';

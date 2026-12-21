@@ -7,6 +7,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "vitest run --exclude src/tests/analytics/**",
+    "test:contract": "vitest run tests/repositoryContract.test.js",
     "test:analytics": "node --test src/tests/analytics/reporting.aggregations.test.js src/tests/analytics/reporting.routes.test.js"
   },
   "dependencies": {

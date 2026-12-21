@@ -3,13 +3,27 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../services/apiClient.js';
-import { fetchReadings, fetchZones, fetchZoneSummary } from '../services/dashboardService.js';
-import DashboardPage from './DashboardPage.jsx';
+import {
+  deleteReading,
+  fetchReadings,
+  fetchZones,
+  fetchZoneSummary,
+} from '../services/dashboardService.js';
+import DashboardPage, { currentUtcTimestamp } from './DashboardPage.jsx';
+
+const mockIdentity = { value: null };
+vi.mock('../../marketplace/context/DemoIdentityContext.jsx', () => ({
+  useDemoIdentity: () => {
+    if (!mockIdentity.value) throw new Error('no provider');
+    return mockIdentity.value;
+  },
+}));
 
 vi.mock('../services/dashboardService.js', () => ({
   fetchZones: vi.fn(),
   fetchZoneSummary: vi.fn(),
   fetchReadings: vi.fn(),
+  deleteReading: vi.fn(),
 }));
 
 const ZONES = [
@@ -116,9 +130,11 @@ function renderPage(url = '/dashboard') {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockIdentity.value = null;
   fetchZones.mockResolvedValue({ data: ZONES, meta: {} });
   fetchZoneSummary.mockResolvedValue(summaryResponse());
   fetchReadings.mockResolvedValue(readingsResponse());
+  deleteReading.mockResolvedValue({ data: { id: 42, deleted: true }, meta: {} });
 });
 
 describe('DashboardPage - success', () => {
@@ -355,5 +371,77 @@ describe('DashboardPage - accessibility basics', () => {
     renderPage();
     const region = await screen.findByRole('region', { name: 'Recent meter readings' });
     expect(region).toHaveAttribute('tabindex', '0');
+  });
+});
+
+describe('DashboardPage - live Street topology & reading actions', () => {
+  it('renders live zones inside Street topology and filters when clicked', async () => {
+    renderPage();
+    const topology = await screen.findByRole('region', { name: 'Microgrid zone topology' });
+    expect(topology).toHaveTextContent('Alpha Zone');
+    expect(topology).toHaveTextContent('Beta Zone');
+    expect(topology).not.toHaveTextContent('Uttara');
+    expect(topology).not.toHaveTextContent('Mirpur');
+
+    fireEvent.click(screen.getByRole('button', { name: /Beta Zone, net/i }));
+    await waitFor(() =>
+      expect(fetchZoneSummary).toHaveBeenLastCalledWith(
+        expect.objectContaining({ zoneId: '2' }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('defaults Add Reading recordedAt to a live UTC ISO timestamp instead of a hardcoded date', async () => {
+    mockIdentity.value = {
+      actingParticipant: { id: 1, name: 'Amina Rahman', role: 'prosumer' },
+      refreshActorMetrics: vi.fn(),
+    };
+    const helperVal = currentUtcTimestamp();
+    expect(helperVal).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(helperVal).not.toBe('2026-12-19T18:00:00Z');
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit Meter Reading' }));
+    const input = screen.getByLabelText('Recorded at (UTC ISO 8601)');
+    expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(input.value).not.toBe('2026-12-19T18:00:00Z');
+  });
+
+  it('lets the reading owner delete an unverified reading and hides Delete on verified rows', async () => {
+    const refreshActorMetrics = vi.fn();
+    mockIdentity.value = {
+      actingParticipant: { id: 1, name: 'Amina Rahman', role: 'prosumer' },
+      refreshActorMetrics,
+    };
+    renderPage();
+    await screen.findByRole('table');
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+    expect(deleteButtons).toHaveLength(1);
+
+    fireEvent.click(deleteButtons[0]);
+    await waitFor(() => expect(deleteReading).toHaveBeenCalledWith(42, 1));
+    expect(await screen.findByText(/Unverified reading #42 deleted/i)).toBeInTheDocument();
+    expect(refreshActorMetrics).toHaveBeenCalled();
+  });
+
+  it('surfaces delete failures via Notice when deleting as an operator', async () => {
+    deleteReading.mockRejectedValueOnce(
+      new ApiError({
+        status: 409,
+        code: 'CANNOT_DELETE_VERIFIED_READING',
+        message: 'Verified meter readings cannot be deleted.',
+      }),
+    );
+    mockIdentity.value = {
+      actingParticipant: { id: 10, name: 'Kamal Sarker', role: 'operator' },
+      refreshActorMetrics: vi.fn(),
+    };
+    renderPage();
+    await screen.findByRole('table');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(/Verified meter readings cannot be deleted/i)).toBeInTheDocument();
   });
 });

@@ -21,6 +21,7 @@ import { fromMilliKwh, subtractKwh, toMilliKwh } from '../../shared/energy.js';
  *        -> { items: Reading[], total }
  *   readingExists(participantId, recordedAt)      -> boolean
  *   createReading(input)                          -> Reading
+ *   deleteReading(id)                             -> boolean
  *
  * `range` is { from: Date|null, endExclusive: Date|null } (half-open).
  *
@@ -216,6 +217,14 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
       reading.verifiedBy = verifiedBy;
       reading.verifiedAt = verifiedAt;
       return toView(reading);
+    },
+
+    async deleteReading(id) {
+      const index = readings.findIndex((r) => r.id === id);
+      if (index === -1) return false;
+      if (readings[index].verificationStatus !== 'unverified') return false;
+      readings.splice(index, 1);
+      return true;
     },
 
     readWalletBalance(id) {

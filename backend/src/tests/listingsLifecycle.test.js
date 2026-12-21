@@ -163,7 +163,7 @@ describe('POST /api/listings - creating', () => {
     ['text quantity', { quantityKwh: '2' }, 'quantityKwh'],
     ['null quantity', { quantityKwh: null }, 'quantityKwh'],
     ['quantity with 4 decimals', { quantityKwh: 1.2345 }, 'quantityKwh'],
-    ['quantity above the maximum', { quantityKwh: 10001 }, 'quantityKwh'],
+    ['quantity above the maximum', { quantityKwh: 100001 }, 'quantityKwh'],
     ['quantity below the minimum', { quantityKwh: 0.0004 }, 'quantityKwh'],
     ['zero price', { pricePerKwh: 0 }, 'pricePerKwh'],
     ['negative price', { pricePerKwh: -3 }, 'pricePerKwh'],

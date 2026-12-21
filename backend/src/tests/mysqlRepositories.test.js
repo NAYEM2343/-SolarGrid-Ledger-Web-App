@@ -8,6 +8,8 @@ import { createMockEnergyRepository } from '../repositories/mock/mockEnergyRepos
 import { createMysqlEnergyRepository } from '../repositories/mysql/mysqlEnergyRepository.js';
 import { createMysqlMarketplaceRepository } from '../repositories/mysql/mysqlMarketplaceRepository.js';
 import { createMysqlTradeService } from '../repositories/mysql/mysqlTradeRepository.js';
+import { createMysqlReportingSource } from '../modules/analytics/reporting/mysqlReportingSource.js';
+import { parseReportQuery } from '../modules/analytics/reporting/reporting.query.js';
 
 const NOW = new Date('2026-12-20T12:00:00.000Z');
 const FUTURE = '2027-01-15 12:00:00.000';
@@ -127,17 +129,15 @@ describe('MySQL config & readiness (Task 12)', () => {
 });
 
 describe('createMysqlEnergyRepository & createMysqlMarketplaceRepository (Task 12)', () => {
-  it('aggregates readings in a subquery before returning zone totals', async () => {
+  it('queries vw_zone_verified_energy_summary when status=verified and no date filter is supplied', async () => {
     const pool = {
       query: vi.fn().mockResolvedValue([
         [
           {
             zone_id: 1,
-            reading_count: 75,
-            generated_kwh: '1181.800',
-            consumed_kwh: '1045.580',
-            first_reading_at: '2026-11-21 18:00:00.000',
-            last_reading_at: '2026-12-15 18:00:00.000',
+            verified_reading_count: 75,
+            total_generated_kwh: '1181.800',
+            total_consumed_kwh: '1045.580',
           },
         ],
       ]),
@@ -150,20 +150,116 @@ describe('createMysqlEnergyRepository & createMysqlMarketplaceRepository (Task 1
         readingCount: 75,
         generatedKwh: 1181.8,
         consumedKwh: 1045.58,
-        firstReadingAt: '2026-11-21T18:00:00.000Z',
-        lastReadingAt: '2026-12-15T18:00:00.000Z',
+        firstReadingAt: null,
+        lastReadingAt: null,
       },
     ]);
     const [sql, params] = pool.query.mock.calls[0];
-    expect(sql).toContain('GROUP BY p.zone_id');
-    expect(params).toEqual([1, 'verified']);
+    expect(sql).toContain('FROM vw_zone_verified_energy_summary');
+    expect(params).toEqual([1]);
   });
 
-  it('computes listing capacity from separate surplus and committed queries', async () => {
+  it('uses date-filtered subquery aggregation when range bounds are supplied', async () => {
+    const pool = {
+      query: vi.fn().mockResolvedValue([
+        [
+          {
+            zone_id: 1,
+            reading_count: 10,
+            generated_kwh: '250.000',
+            consumed_kwh: '180.000',
+            first_reading_at: '2026-12-01 18:00:00.000',
+            last_reading_at: '2026-12-10 18:00:00.000',
+          },
+        ],
+      ]),
+    };
+    const repo = createMysqlEnergyRepository(pool);
+    const out = await repo.aggregateReadingsByZone({
+      zoneId: 1,
+      status: 'verified',
+      range: {
+        from: new Date('2026-12-01T00:00:00.000Z'),
+        endExclusive: new Date('2026-12-11T00:00:00.000Z'),
+      },
+    });
+    expect(out[0].readingCount).toBe(10);
+    expect(out[0].firstReadingAt).toBe('2026-12-01T18:00:00.000Z');
+    const [sql] = pool.query.mock.calls[0];
+    expect(sql).toContain('GROUP BY p.zone_id');
+    expect(sql).not.toContain('vw_zone_verified_energy_summary');
+  });
+
+  it('calls fn_participant_verified_surplus_kwh in energy repository', async () => {
+    const pool = {
+      query: vi.fn().mockResolvedValue([[{ verifiedSurplusKwh: '318.130' }]]),
+    };
+    const repo = createMysqlEnergyRepository(pool);
+    const surplus = await repo.sumVerifiedSurplusKwh(1);
+    expect(surplus).toBe(318.13);
+    const [sql, params] = pool.query.mock.calls[0];
+    expect(sql).toContain('fn_participant_verified_surplus_kwh(?)');
+    expect(params).toEqual([1]);
+  });
+
+  it('deletes only unverified meter readings in MySQL energy repository', async () => {
     const pool = {
       query: vi
         .fn()
-        .mockResolvedValueOnce([[{ surplus_kwh: '318.130' }]])
+        .mockResolvedValueOnce([{ affectedRows: 1 }])
+        .mockResolvedValueOnce([{ affectedRows: 0 }]),
+    };
+    const repo = createMysqlEnergyRepository(pool);
+    expect(await repo.deleteReading(7)).toBe(true);
+    expect(await repo.deleteReading(1)).toBe(false);
+    const [sql, params] = pool.query.mock.calls[0];
+    expect(sql).toContain('DELETE FROM meter_readings');
+    expect(sql).toContain("verification_status = 'unverified'");
+    expect(params).toEqual([7]);
+  });
+
+  it('queries vw_marketplace_active_listings and fn_effective_listing_status when browsing listings', async () => {
+    const pool = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce([[{ total: 1 }]])
+        .mockResolvedValueOnce([
+          [
+            {
+              id: 8,
+              seller_id: 8,
+              seller_name: 'Rafiq Uddin',
+              seller_role: 'prosumer',
+              zone_id: 3,
+              zone_name: 'Lakeside Cluster',
+              quantity_kwh: '25.000',
+              remaining_kwh: '25.000',
+              price_per_kwh: '8.80',
+              stored_status: 'open',
+              effective_status: 'expired',
+              created_at: '2026-12-07 12:00:00.000',
+              updated_at: '2026-12-07 12:00:00.000',
+              expires_at: '2026-12-18 12:00:00.000',
+            },
+          ],
+        ]),
+    };
+    const repo = createMysqlMarketplaceRepository(pool);
+    const res = await repo.findListings({ status: 'expired', page: 1, limit: 20 });
+    expect(res.total).toBe(1);
+    expect(res.items[0].status).toBe('expired');
+    const [countSql] = pool.query.mock.calls[0];
+    const [rowsSql] = pool.query.mock.calls[1];
+    expect(countSql).toContain('FROM vw_marketplace_active_listings');
+    expect(rowsSql).toContain('FROM vw_marketplace_active_listings');
+    expect(rowsSql).toContain('fn_effective_listing_status');
+  });
+
+  it('computes listing capacity using fn_participant_verified_surplus_kwh and fn_effective_listing_status', async () => {
+    const pool = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce([[{ verifiedSurplusKwh: '318.130' }]])
         .mockResolvedValueOnce([[{ committed_kwh: '65.000' }]]),
     };
     const repo = createMysqlMarketplaceRepository(pool);
@@ -173,67 +269,48 @@ describe('createMysqlEnergyRepository & createMysqlMarketplaceRepository (Task 1
       committedKwh: 65,
       availableKwh: 253.13,
     });
+    expect(pool.query.mock.calls[0][0]).toContain('fn_participant_verified_surplus_kwh(?)');
+    expect(pool.query.mock.calls[1][0]).toContain('fn_effective_listing_status');
   });
 });
 
-describe('createMysqlTradeService atomic execution (Task 13)', () => {
+describe('createMysqlTradeService via sp_execute_trade & vw_energy_ledger_enriched (Task 13)', () => {
   const buyer = { id: 3, name: 'Selina Karim', role: 'consumer' };
+  const sampleLedgerRow = (overrides = {}) => ({
+    id: 42,
+    entry_type: 'P2P_TRADE',
+    listing_id: 2,
+    buyer_id: 3,
+    seller_id: 1,
+    zone_id: 1,
+    quantity_kwh: '4.000',
+    unit_price: '9.25',
+    total_amount: '37.00',
+    reverses_ledger_id: null,
+    reason: null,
+    created_at: '2026-12-20 12:00:00.000',
+    buyer_name: 'Selina Karim',
+    seller_name: 'Amina Rahman',
+    effective_status: 'completed',
+    ...overrides,
+  });
 
-  function buildSuccessConn({
-    remaining = '10.000',
-    price = '9.25',
-    status = 'open',
-    expiresAt = FUTURE,
-    sellerId = 1,
-    buyerBalance = '200.00',
-    totalAmount = '37.00',
-    failOnLedger = null,
-  } = {}) {
-    return makeMockConn(async (sql) => {
-      if (sql.includes('SET TRANSACTION ISOLATION')) return [[]];
-      if (sql.includes('FROM energy_listings l') && sql.includes('FOR UPDATE')) {
-        return [
-          [
-            {
-              id: 2,
-              seller_id: sellerId,
-              seller_zone_id: 1,
-              seller_name: 'Amina Rahman',
-              price_per_kwh: price,
-              remaining_kwh: remaining,
-              status,
-              expires_at: expiresAt,
-            },
-          ],
-        ];
+  it('calls sp_execute_trade without outer JS beginTransaction and reads OUT params + enriched view', async () => {
+    const conn = makeMockConn(async (sql) => {
+      if (sql.includes('FROM vw_energy_ledger_enriched') && sql.includes('idempotency_key')) {
+        return [[]];
       }
-      if (sql.includes('FROM participants') && sql.includes('FOR UPDATE')) {
-        return [
-          [
-            { id: 1, full_name: 'Amina Rahman', role: 'prosumer', wallet_balance: '500.00' },
-            { id: 3, full_name: 'Selina Karim', role: 'consumer', wallet_balance: buyerBalance },
-          ],
-        ];
+      if (sql.startsWith('CALL sp_execute_trade')) {
+        return [[]];
       }
-      if (sql.includes('ROUND(? * price_per_kwh, 2)')) {
-        return [[{ total_amount: totalAmount }]];
+      if (sql.includes('SELECT @p_ledger_id')) {
+        return [[{ ledgerId: 42, totalAmount: '37.00' }]];
       }
-      if (sql.startsWith('UPDATE energy_listings')) {
-        return [{ affectedRows: 1 }];
-      }
-      if (sql.startsWith('UPDATE participants')) {
-        return [{ affectedRows: 1 }];
-      }
-      if (sql.startsWith('INSERT INTO energy_ledger')) {
-        if (failOnLedger) throw failOnLedger;
-        return [{ insertId: 42 }];
+      if (sql.includes('FROM vw_energy_ledger_enriched') && sql.includes('e.ledger_id = ?')) {
+        return [[sampleLedgerRow()]];
       }
       throw new Error(`Unexpected SQL: ${sql}`);
     });
-  }
-
-  it('commits atomic trade with row locks, sorted wallet lock order, and server-side total', async () => {
-    const conn = buildSuccessConn({ remaining: '10.000', price: '9.25', totalAmount: '37.00' });
     const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
     const svc = createMysqlTradeService({ pool, clock: () => NOW });
 
@@ -247,141 +324,299 @@ describe('createMysqlTradeService atomic execution (Task 13)', () => {
     expect(trade.tradeId).toBe(42);
     expect(trade.sellerId).toBe(1);
     expect(trade.totalCredits).toBe(37);
-    expect(conn.beginTransaction).toHaveBeenCalledOnce();
-    expect(conn.commit).toHaveBeenCalledOnce();
+    expect(conn.beginTransaction).not.toHaveBeenCalled();
+    expect(conn.commit).not.toHaveBeenCalled();
     expect(conn.rollback).not.toHaveBeenCalled();
     expect(conn.release).toHaveBeenCalledOnce();
-
-    // Verify sorted ID locking order [1, 3]
-    const walletCall = conn.query.mock.calls.find(([sql]) => sql.includes('FROM participants'));
-    expect(walletCall[1]).toEqual([1, 3]);
+    const callQuery = conn.query.mock.calls.find(([sql]) => sql.startsWith('CALL sp_execute_trade'));
+    expect(callQuery[1]).toEqual([2, 3, '4.000', 'idem-key-0001']);
   });
 
-  it('marks listing filled when remaining quantity reaches zero', async () => {
-    const conn = buildSuccessConn({ remaining: '5.000', totalAmount: '46.25' });
+  it('replays matching idempotency key before calling sp_execute_trade and rejects payload mismatch', async () => {
+    const conn = makeMockConn(async (sql) => {
+      if (sql.includes('FROM vw_energy_ledger_enriched') && sql.includes('idempotency_key')) {
+        return [[sampleLedgerRow()]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    });
     const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
     const svc = createMysqlTradeService({ pool, clock: () => NOW });
 
-    await svc.execute(buyer, { listingId: 2, quantityKwh: '5.000' }, 'idem-key-fill');
-    const updCall = conn.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE energy_listings'));
-    expect(updCall[1][0]).toBe('0.000');
-    expect(updCall[1][1]).toBe('filled');
+    const replay = await svc.execute(buyer, { listingId: 2, quantityKwh: '4.000' }, 'idem-key-dup1');
+    expect(replay.replayed).toBe(true);
+    expect(replay.trade.tradeId).toBe(42);
+    expect(conn.query.mock.calls.some(([sql]) => sql.startsWith('CALL sp_execute_trade'))).toBe(false);
+
+    await expect(
+      svc.execute(buyer, { listingId: 2, quantityKwh: '6.000' }, 'idem-key-dup1'),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED', status: 409 });
   });
 
-  it('rolls back and releases on insufficient quantity', async () => {
-    const conn = buildSuccessConn({ remaining: '2.000' });
-    const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
-    const svc = createMysqlTradeService({ pool, clock: () => NOW });
-
-    await expect(
-      svc.execute(buyer, { listingId: 2, quantityKwh: '5.000' }, 'idem-key-0002'),
-    ).rejects.toMatchObject({ code: 'INSUFFICIENT_QUANTITY', status: 409 });
-    expect(conn.rollback).toHaveBeenCalledOnce();
-    expect(conn.commit).not.toHaveBeenCalled();
-    expect(conn.release).toHaveBeenCalledOnce();
-  });
-
-  it('rolls back and releases on insufficient wallet balance', async () => {
-    const conn = buildSuccessConn({ buyerBalance: '2.40', totalAmount: '37.00' });
-    const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
-    const svc = createMysqlTradeService({ pool, clock: () => NOW });
-
-    await expect(
-      svc.execute(buyer, { listingId: 2, quantityKwh: '4.000' }, 'idem-key-bal1'),
-    ).rejects.toMatchObject({ code: 'INSUFFICIENT_BALANCE', status: 409 });
-    expect(conn.rollback).toHaveBeenCalledOnce();
-    expect(conn.release).toHaveBeenCalledOnce();
-  });
-
-  it('rejects cancelled, expired, and self-trade listings', async () => {
-    const cancelledPool = {
-      getConnection: vi.fn().mockResolvedValue(buildSuccessConn({ status: 'cancelled' })),
-      query: vi.fn(),
-    };
-    await expect(
-      createMysqlTradeService({ pool: cancelledPool, clock: () => NOW }).execute(
-        buyer,
-        { listingId: 2, quantityKwh: '1.000' },
-        'idem-key-can1',
-      ),
-    ).rejects.toMatchObject({ code: 'LISTING_UNAVAILABLE', status: 409 });
-
-    const expiredPool = {
-      getConnection: vi.fn().mockResolvedValue(buildSuccessConn({ expiresAt: PAST })),
-      query: vi.fn(),
-    };
-    await expect(
-      createMysqlTradeService({ pool: expiredPool, clock: () => NOW }).execute(
-        buyer,
-        { listingId: 2, quantityKwh: '1.000' },
-        'idem-key-exp1',
-      ),
-    ).rejects.toMatchObject({ code: 'LISTING_UNAVAILABLE', status: 409 });
-
-    const selfPool = {
-      getConnection: vi.fn().mockResolvedValue(buildSuccessConn({ sellerId: 3 })),
-      query: vi.fn(),
-    };
-    await expect(
-      createMysqlTradeService({ pool: selfPool, clock: () => NOW }).execute(
-        buyer,
-        { listingId: 2, quantityKwh: '1.000' },
-        'idem-key-self',
-      ),
-    ).rejects.toMatchObject({ code: 'SELF_TRADE_NOT_ALLOWED', status: 403 });
-  });
-
-  it('handles duplicate idempotency key: replays identical request, rejects reused key with different payload', async () => {
+  it('handles concurrent ER_DUP_ENTRY from sp_execute_trade as idempotent replay or conflict', async () => {
     const dupErr = Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
-    const conn1 = buildSuccessConn({ failOnLedger: dupErr });
-    const pool1 = {
-      getConnection: vi.fn().mockResolvedValue(conn1),
+    let lookupCount = 0;
+    const conn = makeMockConn(async (sql) => {
+      if (sql.includes('FROM vw_energy_ledger_enriched') && sql.includes('idempotency_key')) {
+        lookupCount += 1;
+        return lookupCount === 1 ? [[]] : [[sampleLedgerRow()]];
+      }
+      if (sql.startsWith('CALL sp_execute_trade')) {
+        throw dupErr;
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    });
+    const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
+    const svc = createMysqlTradeService({ pool, clock: () => NOW });
+
+    const replay = await svc.execute(buyer, { listingId: 2, quantityKwh: '4.000' }, 'idem-key-race');
+    expect(replay.replayed).toBe(true);
+    expect(replay.trade.tradeId).toBe(42);
+    expect(conn.release).toHaveBeenCalledOnce();
+  });
+
+  it('maps SQLSTATE 45000 signal messages from sp_execute_trade cleanly to TradeError codes', async () => {
+    const cases = [
+      ['Insufficient wallet balance.', 'INSUFFICIENT_BALANCE', 409],
+      ['Insufficient energy remaining on listing.', 'INSUFFICIENT_QUANTITY', 409],
+      ['Listing is not open for trading.', 'LISTING_UNAVAILABLE', 409],
+      ['Listing not found.', 'LISTING_NOT_FOUND', 404],
+      ['Self-trading is not allowed.', 'SELF_TRADE_NOT_ALLOWED', 403],
+      ['Buyer cannot execute trades.', 'OPERATOR_CANNOT_TRADE', 403],
+    ];
+
+    for (const [message, code, status] of cases) {
+      const sigErr = Object.assign(new Error(message), { sqlState: '45000', errno: 1644, sqlMessage: message });
+      const conn = makeMockConn(async (sql) => {
+        if (sql.includes('idempotency_key')) return [[]];
+        if (sql.startsWith('CALL sp_execute_trade')) throw sigErr;
+        throw new Error(`Unexpected SQL: ${sql}`);
+      });
+      const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
+      const svc = createMysqlTradeService({ pool, clock: () => NOW });
+
+      await expect(
+        svc.execute(buyer, { listingId: 2, quantityKwh: '4.000' }, 'idem-key-sig1'),
+      ).rejects.toMatchObject({ code, status });
+      expect(conn.release).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('reads listTrades, getTrade, and listLedger from vw_energy_ledger_enriched', async () => {
+    const pool = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce([[sampleLedgerRow()]]) // listTrades
+        .mockResolvedValueOnce([[sampleLedgerRow()]]) // getTrade
+        .mockResolvedValueOnce([[{ total: 1 }]]) // listLedger count
+        .mockResolvedValueOnce([[sampleLedgerRow()]]) // listLedger rows
+        .mockResolvedValueOnce([[{ bought_kwh: '4.000', sold_kwh: '0.000', spent_credits: '37.00', earned_credits: '0.00' }]]), // listLedger summary
+    };
+    const svc = createMysqlTradeService({ pool, clock: () => NOW });
+
+    const trades = await svc.listTrades(buyer);
+    expect(trades.trades).toHaveLength(1);
+    const trade = await svc.getTrade(buyer, 42);
+    expect(trade.tradeId).toBe(42);
+    const ledger = await svc.listLedger(buyer);
+    expect(ledger.total).toBe(1);
+    expect(ledger.summary.spentCredits).toBe(37);
+
+    for (const [sql] of pool.query.mock.calls) {
+      expect(sql).toContain('vw_energy_ledger_enriched');
+    }
+  });
+});
+
+describe('createMysqlReportingSource (SQL-backed analytics)', () => {
+  it('pushes energy aggregation to MySQL with day/week/month buckets and zero-fills empty periods', async () => {
+    const pool = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce([[{ id: 1 }]]) // assertZoneExists
+        .mockResolvedValueOnce([
+          [
+            {
+              period_start: '2026-12-01',
+              reading_count: 3,
+              generated_kwh: '45.500',
+              consumed_kwh: '20.250',
+            },
+          ],
+        ]),
+    };
+    const svc = createMysqlReportingSource({ pool, now: () => NOW, aliasSalt: 'test-salt' });
+    const q = parseReportQuery({ from: '2026-12-01', to: '2026-12-03', groupBy: 'day', zoneId: '1' }, { now: NOW });
+    const res = await svc.getEnergy(q);
+
+    expect(res.meta.demoData).toBe(false);
+    expect(res.meta.demoLabel).toBeNull();
+    expect(res.data.periods).toHaveLength(3);
+    expect(res.data.periods[0]).toMatchObject({
+      periodStart: '2026-12-01',
+      generatedKwh: 45.5,
+      consumedKwh: 20.25,
+      surplusKwh: 25.25,
+      readingCount: 3,
+    });
+    expect(res.data.periods[1].readingCount).toBe(0);
+    expect(res.data.totals).toEqual({
+      generatedKwh: 45.5,
+      consumedKwh: 20.25,
+      surplusKwh: 25.25,
+      readingCount: 3,
+    });
+    expect(pool.query.mock.calls[1][0]).toContain('GROUP BY period_start');
+    expect(pool.query.mock.calls[1][0]).toContain('SUM(m.generated_kwh)');
+
+    // Week and month bucketing expressions
+    const weekPool = { query: vi.fn().mockResolvedValue([[]]) };
+    const weekSvc = createMysqlReportingSource({ pool: weekPool, now: () => NOW });
+    await weekSvc.getEnergy(parseReportQuery({ from: '2026-12-01', to: '2026-12-14', groupBy: 'week' }, { now: NOW }));
+    expect(weekPool.query.mock.calls[0][0]).toContain('WEEKDAY(m.recorded_at)');
+
+    const monthPool = { query: vi.fn().mockResolvedValue([[]]) };
+    const monthSvc = createMysqlReportingSource({ pool: monthPool, now: () => NOW });
+    await monthSvc.getEnergy(parseReportQuery({ from: '2026-11-01', to: '2026-12-31', groupBy: 'month' }, { now: NOW }));
+    expect(monthPool.query.mock.calls[0][0]).toContain("'%Y-%m-01'");
+  });
+
+  it('aggregates completed trades via vw_energy_ledger_enriched using SUM, COUNT, AVG', async () => {
+    const pool = {
       query: vi.fn().mockResolvedValue([
         [
           {
-            id: 42,
-            entry_type: 'P2P_TRADE',
-            listing_id: 2,
-            buyer_id: 3,
-            seller_id: 1,
-            zone_id: 1,
-            quantity_kwh: '4.000',
-            unit_price: '9.25',
-            total_amount: '37.00',
-            created_at: '2026-12-20 12:00:00.000',
-            buyer_name: 'Selina Karim',
-            seller_name: 'Amina Rahman',
-            effective_status: 'completed',
+            period_start: '2026-12-02',
+            trade_count: 2,
+            traded_kwh: '10.000',
+            settlement_amount: '85.00',
+            avg_unit_price: '8.50',
           },
         ],
       ]),
     };
-    const svc1 = createMysqlTradeService({ pool: pool1, clock: () => NOW });
-    const replay = await svc1.execute(buyer, { listingId: 2, quantityKwh: '4.000' }, 'idem-key-dup1');
-    expect(replay.replayed).toBe(true);
-    expect(replay.trade.tradeId).toBe(42);
-    expect(conn1.rollback).toHaveBeenCalledOnce();
-    expect(conn1.release).toHaveBeenCalledOnce();
+    const svc = createMysqlReportingSource({ pool, now: () => NOW });
+    const q = parseReportQuery({ from: '2026-12-01', to: '2026-12-03', groupBy: 'day' }, { now: NOW });
+    const res = await svc.getTrades(q);
 
-    // Same key, different quantity -> 409 IDEMPOTENCY_KEY_REUSED
-    const conn2 = buildSuccessConn({ failOnLedger: dupErr });
-    const pool2 = { getConnection: vi.fn().mockResolvedValue(conn2), query: pool1.query };
-    const svc2 = createMysqlTradeService({ pool: pool2, clock: () => NOW });
-    await expect(
-      svc2.execute(buyer, { listingId: 2, quantityKwh: '6.000' }, 'idem-key-dup1'),
-    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED', status: 409 });
+    expect(res.data.totals).toEqual({
+      tradedKwh: 10,
+      settlementAmount: 85,
+      tradeCount: 2,
+      averagePricePerKwh: 8.5,
+    });
+    const sql = pool.query.mock.calls[0][0];
+    expect(sql).toContain('vw_energy_ledger_enriched');
+    expect(sql).toContain('AVG(e.unit_price)');
+    expect(sql).toContain('GROUP BY period_start');
   });
 
-  it('rolls back everything and releases connection on forced ledger INSERT error', async () => {
-    const conn = buildSuccessConn({ failOnLedger: new Error('FORCED_DB_ERROR') });
-    const pool = { getConnection: vi.fn().mockResolvedValue(conn), query: vi.fn() };
-    const svc = createMysqlTradeService({ pool, clock: () => NOW });
+  it('runs separate SQL aggregations for activity, zones, and aliased participant summaries', async () => {
+    const pool = {
+      query: vi.fn(async (sql) => {
+        if (sql.includes('FROM energy_listings l') && sql.includes('GROUP BY period_start')) {
+          return [[{ period_start: '2026-12-01', listings_created: 2, offered_kwh: '50.000' }]];
+        }
+        if (sql.includes('fn_effective_listing_status')) {
+          return [[{ effective_status: 'open', listing_count: 2, offered_kwh: '50.000', remaining_kwh: '40.000' }]];
+        }
+        if (sql.includes('FROM energy_ledger orig')) {
+          return [[{ effective_status: 'completed', trade_count: 1, energy_kwh: '10.000', settlement_amount: '80.00' }]];
+        }
+        if (sql.includes('FROM microgrid_zones z')) {
+          return [
+            [
+              {
+                zone_id: 1,
+                zone_name: 'Riverside Cluster',
+                generated_kwh: '100.000',
+                consumed_kwh: '60.000',
+                traded_kwh: '10.000',
+                trade_count: 1,
+                settlement_amount: '80.00',
+                listings_created: 2,
+                offered_kwh: '50.000',
+              },
+            ],
+          ];
+        }
+        if (sql.includes('FROM participants p')) {
+          return [
+            [
+              {
+                participant_id: 1,
+                generated_kwh: '60.000',
+                consumed_kwh: '20.000',
+                sold_kwh: '10.000',
+                bought_kwh: '0.000',
+                completed_trades: 1,
+                listings_created: 1,
+              },
+              {
+                participant_id: 2,
+                generated_kwh: '40.000',
+                consumed_kwh: '15.000',
+                sold_kwh: '0.000',
+                bought_kwh: '10.000',
+                completed_trades: 1,
+                listings_created: 0,
+              },
+            ],
+          ];
+        }
+        throw new Error(`Unexpected SQL: ${sql}`);
+      }),
+    };
+    const svc = createMysqlReportingSource({ pool, now: () => NOW, aliasSalt: 'salt-1' });
+    const q = parseReportQuery({ from: '2026-12-01', to: '2026-12-02', limit: '1' }, { now: NOW });
+
+    const activity = await svc.getActivity(q);
+    expect(activity.data.totals).toEqual({ listingsCreated: 2, offeredKwh: 50, tradesRecorded: 1 });
+    expect(activity.data.listingStatusSummary.find((s) => s.status === 'open').remainingKwh).toBe(40);
+
+    const zones = await svc.getZoneComparison(q);
+    expect(zones.data.zones[0].zoneName).toBe('Riverside Cluster');
+    expect(zones.data.totals.surplusKwh).toBe(40);
+
+    const participants = await svc.getParticipantSummary(q, { role: 'operator', participantId: 10 });
+    expect(participants.meta.truncated).toBe(true);
+    expect(participants.meta.scope).toBe('all-participants-aliased');
+    expect(participants.data.participants).toHaveLength(1);
+    expect(participants.data.participants[0].participantRef).toMatch(/^P-[A-F0-9]{6}$/);
+    const participantSql = pool.query.mock.calls.find(([s]) => s.includes('FROM participants p'))[0];
+    expect(participantSql).not.toContain('full_name');
+    expect(participantSql).not.toContain('email');
+    expect(participantSql).not.toContain('wallet_balance');
 
     await expect(
-      svc.execute(buyer, { listingId: 2, quantityKwh: '4.000' }, 'idem-key-err1'),
-    ).rejects.toThrow('FORCED_DB_ERROR');
-    expect(conn.rollback).toHaveBeenCalledOnce();
-    expect(conn.commit).not.toHaveBeenCalled();
-    expect(conn.release).toHaveBeenCalledOnce();
+      svc.getParticipantSummary(q, { role: 'participant', participantId: null }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
+  it('routes /api/analytics in app.js directly to MySQL reporting SQL without calling findReadings', async () => {
+    const okPool = {
+      query: vi.fn().mockResolvedValue([[]]),
+    };
+    const energyRepo = createMysqlEnergyRepository(okPool);
+    const findReadingsSpy = vi.spyOn(energyRepo, 'findReadings');
+    const app = createApp({
+      repository: energyRepo,
+      marketplaceRepository: createMysqlMarketplaceRepository(okPool),
+      tradeService: createMysqlTradeService({ pool: okPool, clock: () => NOW }),
+      dbPool: okPool,
+      config: loadConfig({
+        NODE_ENV: 'test',
+        DATA_SOURCE: 'mysql',
+        DB_HOST: 'localhost',
+        DB_USER: 'app',
+        DB_NAME: 'solargrid_ledger',
+      }),
+      clock: () => NOW,
+    });
+
+    const res = await request(app).get('/api/analytics/energy?from=2026-12-01&to=2026-12-03');
+    expect(res.status).toBe(200);
+    expect(res.body.meta.demoData).toBe(false);
+    expect(findReadingsSpy).not.toHaveBeenCalled();
+    expect(okPool.query.mock.calls[0][0]).toContain('GROUP BY period_start');
   });
 });

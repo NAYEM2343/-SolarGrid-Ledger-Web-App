@@ -217,7 +217,6 @@ export default function TradeForm({ listing, onTraded, onClose }) {
 }
 
 // Allows TradeForm unit tests to render without needing a full DemoIdentityProvider wrapper.
-import { useContext } from 'react';
 function useDemoIdentityOptional() {
   try {
     return useDemoIdentity();

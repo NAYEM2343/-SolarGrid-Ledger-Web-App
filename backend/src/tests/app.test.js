@@ -149,6 +149,7 @@ describe('config', () => {
         database: 'solargrid_ledger',
         poolSize: 10,
       },
+      reportingAliasSalt: 'change-me-demo-salt',
     });
   });
 

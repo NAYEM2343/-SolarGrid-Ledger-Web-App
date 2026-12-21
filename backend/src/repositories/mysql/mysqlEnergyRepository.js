@@ -132,13 +132,10 @@ export function createMysqlEnergyRepository(pool) {
 
     async sumVerifiedSurplusKwh(participantId) {
       const [rows] = await pool.query(
-        `SELECT COALESCE(SUM(generated_kwh - consumed_kwh), 0) AS surplus_kwh
-           FROM meter_readings
-          WHERE participant_id = ?
-            AND verification_status = 'verified'`,
+        'SELECT fn_participant_verified_surplus_kwh(?) AS verifiedSurplusKwh',
         [participantId],
       );
-      return Number(rows[0]?.surplus_kwh ?? 0);
+      return Number(rows[0]?.verifiedSurplusKwh ?? 0);
     },
 
     async countParticipantsByZone() {
@@ -151,6 +148,35 @@ export function createMysqlEnergyRepository(pool) {
     },
 
     async aggregateReadingsByZone({ zoneId, range, status } = {}) {
+      // Fast path: when no date bounds are supplied and only verified readings are requested,
+      // read directly from the pre-aggregated vw_zone_verified_energy_summary view.
+      if (!range?.from && !range?.endExclusive && status === 'verified') {
+        const clauses = ['verified_reading_count > 0'];
+        const params = [];
+        if (zoneId !== undefined) {
+          clauses.push('zone_id = ?');
+          params.push(zoneId);
+        }
+        const [rows] = await pool.query(
+          `SELECT zone_id,
+                  verified_reading_count,
+                  total_generated_kwh,
+                  total_consumed_kwh
+             FROM vw_zone_verified_energy_summary
+            WHERE ${clauses.join(' AND ')}
+            ORDER BY zone_id ASC`,
+          params,
+        );
+        return rows.map((row) => ({
+          zoneId: Number(row.zone_id),
+          readingCount: Number(row.verified_reading_count),
+          generatedKwh: Number(row.total_generated_kwh),
+          consumedKwh: Number(row.total_consumed_kwh),
+          firstReadingAt: null,
+          lastReadingAt: null,
+        }));
+      }
+
       const clauses = [];
       const params = [];
       if (zoneId !== undefined) {
@@ -356,6 +382,16 @@ export function createMysqlEnergyRepository(pool) {
         [verifiedBy, toMysqlDatetime(verifiedAt), id],
       );
       return this.getReadingById(id);
+    },
+
+    async deleteReading(id) {
+      const [result] = await pool.query(
+        `DELETE FROM meter_readings
+          WHERE id = ?
+            AND verification_status = 'unverified'`,
+        [id],
+      );
+      return (result?.affectedRows ?? 0) > 0;
     },
   };
 }

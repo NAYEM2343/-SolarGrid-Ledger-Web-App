@@ -46,22 +46,20 @@ const mapListingView = (row) => {
 };
 
 const ORDER_BY_MAP = {
-  newest: 'l.created_at DESC, l.id DESC',
-  price_asc: 'l.price_per_kwh ASC, l.id ASC',
-  price_desc: 'l.price_per_kwh DESC, l.id ASC',
-  quantity_asc: 'l.remaining_kwh ASC, l.id ASC',
-  quantity_desc: 'l.remaining_kwh DESC, l.id ASC',
-  expiry_soonest: 'l.expires_at ASC, l.id ASC',
+  newest: 'v.created_at DESC, v.listing_id DESC',
+  price_asc: 'v.price_per_kwh ASC, v.listing_id ASC',
+  price_desc: 'v.price_per_kwh DESC, v.listing_id ASC',
+  quantity_asc: 'v.remaining_kwh ASC, v.listing_id ASC',
+  quantity_desc: 'v.remaining_kwh DESC, v.listing_id ASC',
+  expiry_soonest: 'v.expires_at ASC, v.listing_id ASC',
 };
 
-const EFFECTIVE_STATUS_SQL = `CASE
-  WHEN l.status = 'open' AND l.expires_at <= ? THEN 'expired'
-  ELSE l.status
-END`;
+const EFFECTIVE_STATUS_SQL = 'fn_effective_listing_status(v.stored_status, v.expires_at)';
 
 /**
  * MySQL 8.4 implementation of the marketplace repository contract.
- * Schema: energy_listings joined to participants and microgrid_zones (zone is derived via seller).
+ * Reads from vw_marketplace_active_listings and delegates status/surplus rules
+ * to fn_effective_listing_status() and fn_participant_verified_surplus_kwh().
  */
 export function createMysqlMarketplaceRepository(pool) {
   let queue = Promise.resolve();
@@ -97,48 +95,39 @@ export function createMysqlMarketplaceRepository(pool) {
         now = new Date(),
       } = filters;
 
-      const at = toMysqlDatetime(now);
       const clauses = [];
-      const params = [at];
+      const params = [];
 
       if (zoneId !== undefined) {
-        clauses.push('p.zone_id = ?');
+        clauses.push('v.zone_id = ?');
         params.push(zoneId);
       }
       if (sellerId !== undefined) {
-        clauses.push('l.seller_id = ?');
+        clauses.push('v.seller_id = ?');
         params.push(sellerId);
       }
       if (status !== undefined) {
-        if (status === 'expired') {
-          clauses.push("(l.status = 'expired' OR (l.status = 'open' AND l.expires_at <= ?))");
-          params.push(at);
-        } else if (status === 'open') {
-          clauses.push("(l.status = 'open' AND l.expires_at > ?)");
-          params.push(at);
-        } else {
-          clauses.push('l.status = ?');
-          params.push(status);
-        }
+        clauses.push(`${EFFECTIVE_STATUS_SQL} = ?`);
+        params.push(status);
       }
       if (minKwh !== undefined) {
-        clauses.push('l.remaining_kwh >= ?');
+        clauses.push('v.remaining_kwh >= ?');
         params.push(minKwh);
       }
       if (maxKwh !== undefined) {
-        clauses.push('l.remaining_kwh <= ?');
+        clauses.push('v.remaining_kwh <= ?');
         params.push(maxKwh);
       }
       if (minPrice !== undefined) {
-        clauses.push('l.price_per_kwh >= ?');
+        clauses.push('v.price_per_kwh >= ?');
         params.push(minPrice);
       }
       if (maxPrice !== undefined) {
-        clauses.push('l.price_per_kwh <= ?');
+        clauses.push('v.price_per_kwh <= ?');
         params.push(maxPrice);
       }
       if (q) {
-        clauses.push('LOWER(p.full_name) LIKE ?');
+        clauses.push('LOWER(v.seller_name) LIKE ?');
         params.push(`%${String(q).toLowerCase()}%`);
       }
 
@@ -147,34 +136,29 @@ export function createMysqlMarketplaceRepository(pool) {
       const safeLimit = Math.max(1, Math.trunc(limit));
       const safeOffset = Math.max(0, (Math.max(1, Math.trunc(page)) - 1) * safeLimit);
 
-      // Count query uses only where-clause parameters (skip leading `at` used for SELECT alias).
-      const countParams = params.slice(1);
       const [[countRow]] = await pool.query(
         `SELECT COUNT(*) AS total
-           FROM energy_listings l
-           JOIN participants p ON p.id = l.seller_id
+           FROM vw_marketplace_active_listings v
            ${where}`,
-        countParams,
+        params,
       );
 
       const [rows] = await pool.query(
-        `SELECT l.id,
-                l.seller_id,
-                p.full_name AS seller_name,
-                p.role AS seller_role,
-                p.zone_id,
-                z.name AS zone_name,
-                l.quantity_kwh,
-                l.remaining_kwh,
-                l.price_per_kwh,
-                l.status AS stored_status,
+        `SELECT v.listing_id AS id,
+                v.seller_id,
+                v.seller_name,
+                v.seller_role,
+                v.zone_id,
+                v.zone_name,
+                v.quantity_kwh,
+                v.remaining_kwh,
+                v.price_per_kwh,
+                v.stored_status,
                 ${EFFECTIVE_STATUS_SQL} AS effective_status,
-                l.created_at,
-                l.updated_at,
-                l.expires_at
-           FROM energy_listings l
-           JOIN participants p ON p.id = l.seller_id
-           JOIN microgrid_zones z ON z.id = p.zone_id
+                v.created_at,
+                v.updated_at,
+                v.expires_at
+           FROM vw_marketplace_active_listings v
            ${where}
           ORDER BY ${orderBy}
           LIMIT ? OFFSET ?`,
@@ -187,53 +171,45 @@ export function createMysqlMarketplaceRepository(pool) {
       };
     },
 
-    async getListingById(id, now = new Date()) {
-      const at = toMysqlDatetime(now);
+    async getListingById(id) {
       const [rows] = await pool.query(
-        `SELECT l.id,
-                l.seller_id,
-                p.full_name AS seller_name,
-                p.role AS seller_role,
-                p.zone_id,
-                z.name AS zone_name,
-                l.quantity_kwh,
-                l.remaining_kwh,
-                l.price_per_kwh,
-                l.status AS stored_status,
+        `SELECT v.listing_id AS id,
+                v.seller_id,
+                v.seller_name,
+                v.seller_role,
+                v.zone_id,
+                v.zone_name,
+                v.quantity_kwh,
+                v.remaining_kwh,
+                v.price_per_kwh,
+                v.stored_status,
                 ${EFFECTIVE_STATUS_SQL} AS effective_status,
-                l.created_at,
-                l.updated_at,
-                l.expires_at
-           FROM energy_listings l
-           JOIN participants p ON p.id = l.seller_id
-           JOIN microgrid_zones z ON z.id = p.zone_id
-          WHERE l.id = ?
+                v.created_at,
+                v.updated_at,
+                v.expires_at
+           FROM vw_marketplace_active_listings v
+          WHERE v.listing_id = ?
           LIMIT 1`,
-        [at, id],
+        [id],
       );
       return rows[0] ? mapListingView(rows[0]) : null;
     },
 
-    async getListingCapacity(participantId, { excludeListingId, now = new Date() } = {}) {
-      const at = toMysqlDatetime(now);
-
+    async getListingCapacity(participantId, { excludeListingId } = {}) {
       const [[surplusRow]] = await pool.query(
-        `SELECT COALESCE(SUM(generated_kwh - consumed_kwh), 0) AS surplus_kwh
-           FROM meter_readings
-          WHERE participant_id = ?
-            AND verification_status = 'verified'`,
+        'SELECT fn_participant_verified_surplus_kwh(?) AS verifiedSurplusKwh',
         [participantId],
       );
 
       const excludeClause = excludeListingId !== undefined ? 'AND id <> ?' : '';
       const committedParams =
-        excludeListingId !== undefined ? [at, participantId, excludeListingId] : [at, participantId];
+        excludeListingId !== undefined ? [participantId, excludeListingId] : [participantId];
 
       const [[committedRow]] = await pool.query(
         `SELECT COALESCE(SUM(
                   CASE
                     WHEN status = 'filled'
-                      OR (status = 'open' AND expires_at > ?) THEN quantity_kwh
+                      OR fn_effective_listing_status(status, expires_at) = 'open' THEN quantity_kwh
                     ELSE quantity_kwh - remaining_kwh
                   END
                 ), 0) AS committed_kwh
@@ -243,7 +219,7 @@ export function createMysqlMarketplaceRepository(pool) {
         committedParams,
       );
 
-      const verifiedSurplusKwh = Number(surplusRow?.surplus_kwh ?? 0);
+      const verifiedSurplusKwh = Number(surplusRow?.verifiedSurplusKwh ?? 0);
       const committedKwh = Number(committedRow?.committed_kwh ?? 0);
       return {
         verifiedSurplusKwh,
