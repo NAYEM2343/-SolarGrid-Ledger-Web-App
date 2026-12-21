@@ -72,6 +72,8 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
       netKwh: subtractKwh(reading.generatedKwh, reading.consumedKwh),
       batteryStateOfChargePct: reading.batteryStateOfChargePct,
       verificationStatus: reading.verificationStatus,
+      verifiedBy: reading.verifiedBy ?? null,
+      verifiedAt: reading.verifiedAt ?? null,
     };
   }
 
@@ -193,11 +195,38 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
         generatedKwh: input.generatedKwh,
         consumedKwh: input.consumedKwh,
         batteryStateOfChargePct: input.batteryStateOfChargePct,
-        verificationStatus: input.verificationStatus,
+        verificationStatus: input.verificationStatus ?? 'unverified',
+        verifiedBy: null,
+        verifiedAt: null,
       };
       nextReadingId += 1;
       readings.push(reading);
       return toView(reading);
+    },
+
+    async getReadingById(id) {
+      const reading = readings.find((r) => r.id === id);
+      return reading ? toView(reading) : null;
+    },
+
+    async verifyReading(id, { verifiedBy, verifiedAt }) {
+      const reading = readings.find((r) => r.id === id);
+      if (!reading) return null;
+      reading.verificationStatus = 'verified';
+      reading.verifiedBy = verifiedBy;
+      reading.verifiedAt = verifiedAt;
+      return toView(reading);
+    },
+
+    readWalletBalance(id) {
+      const participant = participantById.get(Number(id)) ?? participantById.get(id);
+      if (!participant || participant.walletBalance === undefined) return null;
+      return Number(participant.walletBalance);
+    },
+
+    writeWalletBalance(id, walletBalance) {
+      const participant = participantById.get(Number(id)) ?? participantById.get(id);
+      if (participant) participant.walletBalance = Number(walletBalance);
     },
   };
 }

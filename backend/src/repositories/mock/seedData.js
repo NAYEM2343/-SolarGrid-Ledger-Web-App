@@ -4,6 +4,8 @@
 // the same readings every run, no randomness from the clock, and no link to
 // any real meter. The API labels responses from this data with
 // meta.isDemoData = true and the UI shows a "demonstration data" notice.
+//
+// Balances and Operator #10 (Kamal Sarker) match database/seed/01_seed_demo_data.sql.
 
 const FIRST_DAY = Date.UTC(2026, 10, 21); // 2026-11-21
 const DAY_COUNT = 28; // through 2026-12-18
@@ -33,17 +35,19 @@ const ZONES = [
   },
 ];
 
-// `profile` values only drive the generator; they are not exported.
+// `profile` values only drive the reading generator; they are not exported.
+// `openingBalance` / `walletBalance` match database/seed/01_seed_demo_data.sql.
 const PEOPLE = [
-  { id: 1, name: 'Amina Rahman', role: 'prosumer', zoneId: 1, profile: { gen: 36, use: 15, battery: true } },
-  { id: 2, name: 'Tariq Hossain', role: 'prosumer', zoneId: 1, profile: { gen: 26, use: 17, battery: true } },
-  { id: 3, name: 'Selina Karim', role: 'consumer', zoneId: 1, profile: { gen: 0, use: 10, battery: false } },
-  { id: 4, name: 'Imran Chowdhury', role: 'prosumer', zoneId: 2, profile: { gen: 38, use: 16, battery: true } },
-  { id: 5, name: 'Farah Ahmed', role: 'prosumer', zoneId: 2, profile: { gen: 15, use: 18, battery: false } },
-  { id: 6, name: 'Jahid Mondal', role: 'consumer', zoneId: 2, profile: { gen: 0, use: 22, battery: false } },
-  { id: 7, name: 'Nusrat Jahan', role: 'prosumer', zoneId: 3, profile: { gen: 52, use: 22, battery: true } },
-  { id: 8, name: 'Rafiq Uddin', role: 'prosumer', zoneId: 3, profile: { gen: 30, use: 13, battery: false } },
-  { id: 9, name: 'Mitu Akter', role: 'consumer', zoneId: 3, profile: { gen: 0, use: 8, battery: false } },
+  { id: 1, name: 'Amina Rahman', role: 'prosumer', zoneId: 1, openingBalance: 400.0, walletBalance: 538.75, isActive: true, profile: { gen: 36, use: 15, battery: true } },
+  { id: 2, name: 'Tariq Hossain', role: 'prosumer', zoneId: 1, openingBalance: 350.0, walletBalance: 350.0, isActive: true, profile: { gen: 26, use: 17, battery: true } },
+  { id: 3, name: 'Selina Karim', role: 'consumer', zoneId: 1, openingBalance: 200.0, walletBalance: 106.34, isActive: true, profile: { gen: 0, use: 10, battery: false } },
+  { id: 4, name: 'Imran Chowdhury', role: 'prosumer', zoneId: 2, openingBalance: 300.0, walletBalance: 300.0, isActive: true, profile: { gen: 38, use: 16, battery: true } },
+  { id: 5, name: 'Farah Ahmed', role: 'prosumer', zoneId: 2, openingBalance: 220.0, walletBalance: 133.6, isActive: true, profile: { gen: 15, use: 18, battery: false } },
+  { id: 6, name: 'Jahid Mondal', role: 'consumer', zoneId: 2, openingBalance: 150.0, walletBalance: 104.91, isActive: true, profile: { gen: 0, use: 22, battery: false } },
+  { id: 7, name: 'Nusrat Jahan', role: 'prosumer', zoneId: 3, openingBalance: 280.0, walletBalance: 424.0, isActive: true, profile: { gen: 52, use: 22, battery: true } },
+  { id: 8, name: 'Rafiq Uddin', role: 'prosumer', zoneId: 3, openingBalance: 260.0, walletBalance: 260.0, isActive: true, profile: { gen: 30, use: 13, battery: false } },
+  { id: 9, name: 'Mitu Akter', role: 'consumer', zoneId: 3, openingBalance: 60.0, walletBalance: 2.4, isActive: true, profile: { gen: 0, use: 8, battery: false } },
+  { id: 10, name: 'Kamal Sarker', role: 'operator', zoneId: 1, openingBalance: 0.0, walletBalance: 0.0, isActive: true, profile: null },
 ];
 
 // Small deterministic PRNG (mulberry32) so the seed never changes.
@@ -72,9 +76,14 @@ export function buildSeedData() {
     const weather = 0.35 + 0.65 * random(); // shared cloud-cover factor for the day
 
     for (const person of PEOPLE) {
+      if (!person.profile) continue; // operators do not own meters
       const { gen, use, battery } = person.profile;
       const generatedKwh = gen === 0 ? 0 : round2(gen * weather * (0.9 + 0.2 * random()));
       const consumedKwh = round2(use * (0.85 + 0.3 * random()));
+      const isVerified = date <= LAST_VERIFIED_DAY;
+      const nextDay = new Date(FIRST_DAY + (dayIndex + 1) * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
       readings.push({
         id: nextId,
         participantId: person.id,
@@ -82,7 +91,9 @@ export function buildSeedData() {
         generatedKwh,
         consumedKwh,
         batteryStateOfChargePct: battery ? Math.round(20 + 75 * random()) : null,
-        verificationStatus: date <= LAST_VERIFIED_DAY ? 'verified' : 'unverified',
+        verificationStatus: isVerified ? 'verified' : 'unverified',
+        verifiedBy: isVerified ? 10 : null,
+        verifiedAt: isVerified ? `${nextDay}T08:00:00.000Z` : null,
       });
       nextId += 1;
     }
@@ -90,7 +101,7 @@ export function buildSeedData() {
 
   return {
     zones: ZONES.map((zone) => ({ ...zone })),
-    participants: PEOPLE.map(({ profile, ...participant }) => participant),
+    participants: PEOPLE.map(({ profile, ...participant }) => ({ ...participant })),
     readings,
   };
 }

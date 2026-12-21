@@ -55,6 +55,9 @@ const mapReading = (row) => {
         ? null
         : Number(row.battery_soc_pct),
     verificationStatus: row.verification_status,
+    verifiedBy:
+      row.verified_by === null || row.verified_by === undefined ? null : Number(row.verified_by),
+    verifiedAt: toIsoUtc(row.verified_at),
   };
 };
 
@@ -247,7 +250,9 @@ export function createMysqlEnergyRepository(pool) {
                 m.generated_kwh,
                 m.consumed_kwh,
                 m.battery_soc_pct,
-                m.verification_status
+                m.verification_status,
+                m.verified_by,
+                m.verified_at
            FROM meter_readings m
            JOIN participants p ON p.id = m.participant_id
            JOIN microgrid_zones z ON z.id = p.zone_id
@@ -302,7 +307,9 @@ export function createMysqlEnergyRepository(pool) {
                 m.generated_kwh,
                 m.consumed_kwh,
                 m.battery_soc_pct,
-                m.verification_status
+                m.verification_status,
+                m.verified_by,
+                m.verified_at
            FROM meter_readings m
            JOIN participants p ON p.id = m.participant_id
            JOIN microgrid_zones z ON z.id = p.zone_id
@@ -311,6 +318,44 @@ export function createMysqlEnergyRepository(pool) {
         [result.insertId],
       );
       return mapReading(rows[0]);
+    },
+
+    async getReadingById(id) {
+      const [rows] = await pool.query(
+        `SELECT m.id,
+                m.participant_id,
+                p.full_name AS participant_name,
+                p.role AS participant_role,
+                p.zone_id,
+                z.name AS zone_name,
+                m.recorded_at,
+                m.generated_kwh,
+                m.consumed_kwh,
+                m.battery_soc_pct,
+                m.verification_status,
+                m.verified_by,
+                m.verified_at
+           FROM meter_readings m
+           JOIN participants p ON p.id = m.participant_id
+           JOIN microgrid_zones z ON z.id = p.zone_id
+          WHERE m.id = ?
+          LIMIT 1`,
+        [id],
+      );
+      return rows[0] ? mapReading(rows[0]) : null;
+    },
+
+    async verifyReading(id, { verifiedBy, verifiedAt }) {
+      await pool.query(
+        `UPDATE meter_readings
+            SET verification_status = 'verified',
+                verified_by = ?,
+                verified_at = ?
+          WHERE id = ?
+            AND verification_status = 'unverified'`,
+        [verifiedBy, toMysqlDatetime(verifiedAt), id],
+      );
+      return this.getReadingById(id);
     },
   };
 }

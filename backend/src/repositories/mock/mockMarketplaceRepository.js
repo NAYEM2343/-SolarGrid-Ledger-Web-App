@@ -78,6 +78,7 @@ export function createMockMarketplaceRepository({
       pricePerKwh: listing.pricePerKwh,
       remainingValue: valueOf(listing.remainingKwh, listing.pricePerKwh),
       status: effectiveStatus(listing, at),
+      storedStatus: listing.status,
       createdAt: listing.createdAt,
       updatedAt: listing.updatedAt,
       expiresAt: listing.expiresAt,

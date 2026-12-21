@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { formatDomainError } from '../../services/errorMessages.js';
 import { quoteTrade, executeTrade } from '../../services/tradesApi.js';
+import { useDemoIdentity } from './context/DemoIdentityContext.jsx';
 
 const QTY = /^\d{1,9}(\.\d{1,3})?$/;
 const newKey = () =>
@@ -9,10 +11,12 @@ const newKey = () =>
 
 /**
  * Props: listing = { id, remainingKwh, pricePerKwh, seller?: { name } }, onTraded?(trade), onClose?()
- * Steps: input -> server quote -> confirm -> receipt. The idempotency key is created at quote time
- * and reused for every retry/double-click of that same confirmation.
+ * Steps: input -> server quote -> confirm -> receipt.
+ * Displays buyer wallet balance, server-computed quote total, projected remaining balance,
+ * and idempotent replay confirmation.
  */
 export default function TradeForm({ listing, onTraded, onClose }) {
+  const identity = useDemoIdentityOptional();
   const [step, setStep] = useState('input');
   const [qty, setQty] = useState('');
   const [quote, setQuote] = useState(null);
@@ -34,7 +38,7 @@ export default function TradeForm({ listing, onTraded, onClose }) {
       keyRef.current = newKey();
       setStep('confirm');
     } catch (err) {
-      setMessage({ kind: 'error', text: err.message });
+      setMessage({ kind: 'error', text: formatDomainError(err) });
     } finally {
       setBusy(false);
     }
@@ -52,13 +56,14 @@ export default function TradeForm({ listing, onTraded, onClose }) {
       if (replayed) {
         setMessage({
           kind: 'warn',
-          text: 'This request was already completed. Showing the original trade; you were not charged twice.',
+          text: 'Idempotent replay — returned existing settlement without double-charging.',
         });
       }
+      identity?.refreshActorMetrics?.();
       onTraded?.(t);
     } catch (err) {
       if (err.code === 'INSUFFICIENT_QUANTITY' || err.code === 'LISTING_UNAVAILABLE') {
-        setMessage({ kind: 'error', text: `${err.message} Please review again.` });
+        setMessage({ kind: 'error', text: `${formatDomainError(err)} Please review again.` });
         setStep('input');
       } else if (!err.status) {
         // network failure: outcome unknown -> keep the SAME key so retry cannot double-trade
@@ -67,13 +72,24 @@ export default function TradeForm({ listing, onTraded, onClose }) {
           text: 'Connection problem. The trade may or may not have gone through. Press Confirm again to retry safely.',
         });
       } else {
-        setMessage({ kind: 'error', text: err.message });
+        setMessage({ kind: 'error', text: formatDomainError(err) });
       }
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   }
+
+  const currentBalance =
+    quote?.buyerBalance !== undefined
+      ? quote.buyerBalance
+      : identity?.actingParticipant?.walletBalance;
+  const projectedBalance =
+    quote?.projectedBalance !== undefined
+      ? quote.projectedBalance
+      : currentBalance !== undefined && quote?.totalCredits !== undefined
+        ? Number((Number(currentBalance) - Number(quote.totalCredits)).toFixed(2))
+        : undefined;
 
   return (
     <section aria-label="Buy energy" className="trade-form">
@@ -124,7 +140,8 @@ export default function TradeForm({ listing, onTraded, onClose }) {
       {step === 'confirm' && quote && (
         <div>
           <p className="trade-form__meta">
-            Calculated by the server. Availability and price are checked again when you confirm.
+            Calculated by the server. Availability, price, and wallet balance are checked atomically
+            when you confirm.
           </p>
           <dl className="trade-form__dl">
             <dt>Seller</dt>
@@ -139,6 +156,20 @@ export default function TradeForm({ listing, onTraded, onClose }) {
             <dd>
               {quote.totalCredits} {quote.unit}
             </dd>
+            {currentBalance !== undefined ? (
+              <>
+                <dt>Current wallet</dt>
+                <dd>{Number(currentBalance).toFixed(2)} {quote.unit}</dd>
+              </>
+            ) : null}
+            {projectedBalance !== undefined ? (
+              <>
+                <dt>Projected remaining</dt>
+                <dd style={projectedBalance < 0 ? { color: 'var(--color-negative)' } : undefined}>
+                  {Number(projectedBalance).toFixed(2)} {quote.unit}
+                </dd>
+              </>
+            ) : null}
           </dl>
           <div className="trade-form__actions">
             <button type="button" className="btn btn--primary" onClick={confirm} disabled={busy}>
@@ -183,4 +214,14 @@ export default function TradeForm({ listing, onTraded, onClose }) {
       )}
     </section>
   );
+}
+
+// Allows TradeForm unit tests to render without needing a full DemoIdentityProvider wrapper.
+import { useContext } from 'react';
+function useDemoIdentityOptional() {
+  try {
+    return useDemoIdentity();
+  } catch {
+    return null;
+  }
 }

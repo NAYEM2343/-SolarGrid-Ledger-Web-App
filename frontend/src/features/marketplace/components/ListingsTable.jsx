@@ -43,7 +43,7 @@ export default function ListingsTable({ listings, actingParticipantId, actingPar
               <td role="cell" className="is-numeric" data-label="Price (credits/kWh)">{formatPrice(listing.pricePerKwh)}</td>
               <td role="cell" className="is-numeric" data-label="Value (credits)">{formatPrice(listing.remainingValue)}</td>
               <td role="cell" data-label="Status">
-                <ListingStatusBadge status={listing.status} />
+                <ListingStatusBadge status={listing.status} storedStatus={listing.storedStatus} />
               </td>
               <td role="cell" data-label="Expires (UTC)">
                 <time dateTime={listing.expiresAt}>{formatDateTimeUtc(listing.expiresAt)}</time>

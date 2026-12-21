@@ -1,20 +1,15 @@
 /**
- * Mock unit of work for trades, ledger and idempotency records.
+ * Mock unit of work for trades, ledger, idempotency records, and wallet balances.
  *
  * NOT A DATABASE TRANSACTION. Task 13 replaces this with a MySQL transaction.
  *
  * transaction(fn):
  *   1. runs inside listingPort.runExclusive(...)  -> serialized with every other listing writer
- *   2. clones trade-owned state into a draft; listing changes go to an overlay (never the live rows)
- *   3. runs fn(tx); any throw/reject discards draft + overlay, so committed state is untouched
- *   4. commit = write overlay rows through the listing port, then swap the draft in, with no await between
- *
- * listingPort (bind to mockMarketplaceRepository in the real repo):
- *   runExclusive(work) -> Promise   existing serializer
- *   read(id)  -> row | null          returns a COPY of the stored listing row
- *   write(id, row) -> void           replaces the stored row; must be synchronous and must not throw
+ *   2. clones trade-owned state into a draft; listing and wallet changes go to overlays
+ *   3. runs fn(tx); any throw/reject discards draft + overlays, so committed state is untouched
+ *   4. commit = write overlay rows through the ports, then swap the draft in, with no await between
  */
-export function createMockTradeStore({ listingPort }) {
+export function createMockTradeStore({ listingPort, walletPort = null }) {
   let committed = { trades: new Map(), ledger: [], idempotency: new Map() };
   const faults = new Map();
   const fire = (name) => {
@@ -31,7 +26,15 @@ export function createMockTradeStore({ listingPort }) {
     get: (id) => (state.trades.has(id) ? { ...state.trades.get(id) } : null),
     list(actorId, { role, limit, offset }) {
       return [...state.trades.values()]
-        .filter((t) => (actorId === null ? true : role === 'buyer' ? t.buyerId === actorId : role === 'seller' ? t.sellerId === actorId : t.buyerId === actorId || t.sellerId === actorId))
+        .filter((t) =>
+          actorId === null
+            ? true
+            : role === 'buyer'
+              ? t.buyerId === actorId
+              : role === 'seller'
+                ? t.sellerId === actorId
+                : t.buyerId === actorId || t.sellerId === actorId,
+        )
         .reverse()
         .slice(offset, offset + limit)
         .map((t) => ({ ...t }));
@@ -43,13 +46,36 @@ export function createMockTradeStore({ listingPort }) {
       fire('ledger.append');
       state.ledger.push({ ...e });
     },
+    getById(id) {
+      const found = state.ledger.find(
+        (e) => String(e.id) === String(id) || String(e.tradeId) === String(id),
+      );
+      return found ? { ...found } : null;
+    },
+    getEntryById(id) {
+      const found = state.ledger.find((e) => String(e.id) === String(id));
+      return found ? { ...found } : null;
+    },
+    hasReversal(ledgerId) {
+      return state.ledger.some(
+        (e) => e.entryType === 'REVERSAL' && String(e.reversesLedgerId) === String(ledgerId),
+      );
+    },
     forActor(actorId) {
-      return state.ledger.filter((e) => actorId === null || e.buyerId === actorId || e.sellerId === actorId).map((e) => ({ ...e }));
+      return state.ledger
+        .filter((e) => actorId === null || e.buyerId === actorId || e.sellerId === actorId)
+        .map((e) => ({ ...e }));
+    },
+    all() {
+      return state.ledger.map((e) => ({ ...e }));
     },
   });
 
   const idemRepo = (state) => ({
-    get: (buyerId, key) => (state.idempotency.has(`${buyerId}::${key}`) ? { ...state.idempotency.get(`${buyerId}::${key}`) } : null),
+    get: (buyerId, key) =>
+      state.idempotency.has(`${buyerId}::${key}`)
+        ? { ...state.idempotency.get(`${buyerId}::${key}`) }
+        : null,
     put(buyerId, key, rec) {
       fire('idempotency.put');
       state.idempotency.set(`${buyerId}::${key}`, { ...rec });
@@ -61,6 +87,7 @@ export function createMockTradeStore({ listingPort }) {
       return listingPort.runExclusive(async () => {
         const draft = structuredClone(committed);
         const overlay = new Map();
+        const walletOverlay = new Map();
         const tx = {
           listings: {
             get: (id) => (overlay.has(id) ? { ...overlay.get(id) } : listingPort.read(id)),
@@ -69,6 +96,19 @@ export function createMockTradeStore({ listingPort }) {
               overlay.set(id, { ...row });
             },
           },
+          wallets: walletPort
+            ? {
+                get: (id) => {
+                  const key = String(id);
+                  if (walletOverlay.has(key)) return walletOverlay.get(key);
+                  return walletPort.readBalance(id);
+                },
+                set(id, balance) {
+                  fire('wallets.set');
+                  walletOverlay.set(String(id), Number(balance));
+                },
+              }
+            : null,
           trades: tradeRepo(draft),
           ledger: ledgerRepo(draft),
           idempotency: idemRepo(draft),
@@ -76,6 +116,9 @@ export function createMockTradeStore({ listingPort }) {
         const result = await fn(tx);
         fire('commit'); // last point where a failure still leaves everything untouched
         for (const [id, row] of overlay) listingPort.write(id, row);
+        if (walletPort) {
+          for (const [id, bal] of walletOverlay) walletPort.writeBalance(id, bal);
+        }
         committed = draft;
         return result;
       });
@@ -86,6 +129,9 @@ export function createMockTradeStore({ listingPort }) {
       const snap = structuredClone(committed);
       return fn({
         listings: { get: (id) => listingPort.read(id) },
+        wallets: walletPort
+          ? { get: (id) => walletPort.readBalance(id) }
+          : null,
         trades: tradeRepo(snap),
         ledger: ledgerRepo(snap),
       });

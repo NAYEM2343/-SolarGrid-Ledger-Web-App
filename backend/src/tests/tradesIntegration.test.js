@@ -53,9 +53,10 @@ describe('trades integration (real app + mockMarketplaceRepository + seed listin
       .set('Idempotency-Key', 'real-int-ok-01')
       .send({ listingId: '1', quantityKwh: '5' });
     expect(okRes.status).toBe(201);
-    expect(okRes.body.replayed).toBe(false);
-    expect(okRes.body.trade.quantityKwh).toBe(5);
-    expect(okRes.body.trade.totalCredits).toBe(42.5);
+    expect(okRes.body.success).toBe(true);
+    expect(okRes.body.data.replayed).toBe(false);
+    expect(okRes.body.data.trade.quantityKwh).toBe(5);
+    expect(okRes.body.data.trade.totalCredits).toBe(42.5);
 
     // Verify GET /api/listings/1 reflects updated remainingKwh (40 - 5 = 35)
     const listingRes = await request(app).get('/api/listings/1');
@@ -69,8 +70,9 @@ describe('trades integration (real app + mockMarketplaceRepository + seed listin
       .set('Idempotency-Key', 'real-int-ok-01')
       .send({ listingId: '1', quantityKwh: '5' });
     expect(replayRes.status).toBe(200);
-    expect(replayRes.body.replayed).toBe(true);
-    expect(replayRes.body.trade.id).toBe(okRes.body.trade.id);
+    expect(replayRes.body.success).toBe(true);
+    expect(replayRes.body.data.replayed).toBe(true);
+    expect(replayRes.body.data.trade.tradeId).toBe(okRes.body.data.trade.tradeId);
 
     const listingAfterReplay = await request(app).get('/api/listings/1');
     expect(listingAfterReplay.body.data.remainingKwh).toBe(35);

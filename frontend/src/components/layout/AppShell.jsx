@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import DemoIdentityBar from '../../features/marketplace/components/DemoIdentityBar.jsx';
+import { API_BASE_URL } from '../../services/apiClient.js';
 import {
   AnalyticsIcon,
   BrandMark,
@@ -44,6 +46,36 @@ export default function AppShell() {
   const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [theme, setTheme] = useState(getInitialTheme);
+  const [health, setHealth] = useState({ status: 'checking', label: 'API: Checking…', dot: 'status-dot--amber' });
+
+  const checkHealth = useCallback(async (signal) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/health/ready`, {
+        headers: { Accept: 'application/json' },
+        signal,
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data?.status === 'ready') {
+        const src = json?.meta?.dataSource ?? json?.data?.database ?? 'mock';
+        if (src === 'mysql') {
+          setHealth({ status: 'ready', label: 'DATA: MYSQL 8.4 · CONNECTED', dot: '' });
+        } else {
+          setHealth({ status: 'ready', label: 'DATA: MOCK · READY', dot: 'status-dot--cyan' });
+        }
+      } else {
+        setHealth({ status: 'error', label: 'DB OFFLINE', dot: 'status-dot--red' });
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      setHealth({ status: 'error', label: 'API OFFLINE', dot: 'status-dot--red' });
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    checkHealth(controller.signal);
+    return () => controller.abort();
+  }, [checkHealth]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -56,12 +88,10 @@ export default function AppShell() {
     }
   }, [theme]);
 
-  // Close mobile drawer on route change.
   useEffect(() => {
     setNavOpen(false);
   }, [location.pathname]);
 
-  // Allow Escape key to close mobile drawer.
   useEffect(() => {
     if (!navOpen) return undefined;
     const onKey = (event) => {
@@ -118,11 +148,11 @@ export default function AppShell() {
 
         <div className="app-sidebar__foot">
           <div className="app-env-pill">
-            <span className="status-dot status-dot--cyan" aria-hidden="true" />
-            <span>Demo Environment</span>
+            <span className={`status-dot ${health.dot}`} aria-hidden="true" />
+            <span>{health.status === 'ready' ? 'Backend Ready' : 'Demo Environment'}</span>
           </div>
           <p className="app-sidebar__meta">
-            CSE 384 microgrid simulation. Credits and kWh figures are demonstration data.
+            CSE 384 microgrid DBMS showcase. Credits and kWh figures are demonstration data.
           </p>
         </div>
       </aside>
@@ -143,10 +173,16 @@ export default function AppShell() {
           </div>
 
           <div className="app-topbar__right">
-            <span className="app-topbar__tag">
-              <span className="status-dot" aria-hidden="true" />
-              <span>UTC Clock</span>
-            </span>
+            <button
+              type="button"
+              className="app-topbar__tag app-topbar__health"
+              onClick={() => checkHealth()}
+              title="Click to refresh backend & database readiness"
+              aria-label={`Backend status: ${health.label}. Click to refresh.`}
+            >
+              <span className={`status-dot ${health.dot}`} aria-hidden="true" />
+              <span>{health.label}</span>
+            </button>
             <button
               type="button"
               className="btn btn--ghost btn--sm"
@@ -160,6 +196,9 @@ export default function AppShell() {
         </header>
 
         <main id="main-content" className="app-main" tabIndex={-1}>
+          <div className="app-global-identity">
+            <DemoIdentityBar />
+          </div>
           <Outlet />
         </main>
 

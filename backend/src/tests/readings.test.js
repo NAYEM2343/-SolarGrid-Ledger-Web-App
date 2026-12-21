@@ -42,6 +42,8 @@ describe('GET /api/readings', () => {
       netKwh: 7.125,
       batteryStateOfChargePct: 75,
       verificationStatus: 'verified',
+      verifiedBy: null,
+      verifiedAt: null,
     });
   });
 
@@ -136,6 +138,8 @@ describe('POST /api/readings', () => {
         netKwh: 9.25,
         batteryStateOfChargePct: 62,
         verificationStatus: 'unverified',
+        verifiedBy: null,
+        verifiedAt: null,
       },
       meta: { unit: 'kWh', dataSource: 'mock', isDemoData: true },
     });

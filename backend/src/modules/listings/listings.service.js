@@ -81,6 +81,9 @@ export function createListingsService({ marketplaceRepository, clock }) {
     // The seller is the acting participant; the zone comes from that
     // participant's record. Neither is read from the request body.
     async create(actor, input) {
+      if (actor.role === 'operator') {
+        throw new AppError(403, 'OPERATOR_CANNOT_TRADE', 'Operators cannot create listings or trade energy.');
+      }
       if (!LISTING_SELLER_ROLES.includes(actor.role)) {
         throw new ForbiddenError(`Only prosumers can create listings (this participant is a ${actor.role}).`);
       }

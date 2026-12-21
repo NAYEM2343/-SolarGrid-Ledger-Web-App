@@ -1,5 +1,5 @@
 import { KWH_UNIT } from '../../shared/constants.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { AppError, ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { toUtcRange } from '../../shared/validation.js';
 
 export function createReadingsService(repository) {
@@ -72,6 +72,28 @@ export function createReadingsService(repository) {
       });
 
       return { data: reading, meta: { unit: KWH_UNIT, ...sourceMeta() } };
+    },
+
+    // Operator-only verification of an unverified meter reading.
+    async verifyReading(id, actor, now = new Date()) {
+      if (!actor || actor.role !== 'operator') {
+        throw new AppError(403, 'OPERATOR_ONLY', 'Only an active grid operator can verify meter readings.');
+      }
+
+      const existing = await repository.getReadingById(id);
+      if (!existing) {
+        throw new NotFoundError(`Reading ${id} was not found.`);
+      }
+      if (existing.verificationStatus === 'verified') {
+        throw new AppError(409, 'ALREADY_VERIFIED', 'This meter reading is already verified.');
+      }
+
+      const updated = await repository.verifyReading(id, {
+        verifiedBy: actor.id,
+        verifiedAt: now.toISOString(),
+      });
+
+      return { data: updated, meta: { unit: KWH_UNIT, ...sourceMeta() } };
     },
   };
 }

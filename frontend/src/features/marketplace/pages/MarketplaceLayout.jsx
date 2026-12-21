@@ -1,16 +1,12 @@
 import { Outlet } from 'react-router-dom';
-import DemoIdentityBar from '../components/DemoIdentityBar.jsx';
-import { DemoIdentityProvider } from '../context/DemoIdentityContext.jsx';
 import '../marketplace.css';
 
-// Wraps every marketplace page so they share one demo participant choice.
+// Marketplace route layout wrapper. DemoIdentityProvider & DemoIdentityBar
+// now live globally in App.jsx / AppShell.jsx.
 export default function MarketplaceLayout() {
   return (
-    <DemoIdentityProvider>
-      <div className="marketplace">
-        <DemoIdentityBar />
-        <Outlet />
-      </div>
-    </DemoIdentityProvider>
+    <div className="marketplace">
+      <Outlet />
+    </div>
   );
 }

@@ -6,7 +6,7 @@ export default function ListingDetails({ listing }) {
   const rows = [
     ['Seller', `${listing.seller.name} (${listing.seller.role})`],
     ['Microgrid zone', listing.zone.name],
-    ['Status', <ListingStatusBadge key="status" status={listing.status} />],
+    ['Status', <ListingStatusBadge key="status" status={listing.status} storedStatus={listing.storedStatus} />],
     ['Total offered', `${formatKwh(listing.quantityKwh)} kWh`],
     ['Already sold', `${formatKwh(listing.soldKwh)} kWh`],
     ['Available now', `${formatKwh(listing.remainingKwh)} kWh`],

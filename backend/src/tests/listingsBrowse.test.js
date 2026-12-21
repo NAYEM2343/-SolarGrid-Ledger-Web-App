@@ -45,6 +45,7 @@ describe('GET /api/listings - browsing', () => {
       pricePerKwh: 9.25,
       remainingValue: 9.25,
       status: 'open',
+      storedStatus: 'open',
       createdAt: '2026-12-11T00:00:00.000Z',
       updatedAt: '2026-12-11T00:00:00.000Z',
       expiresAt: '2026-12-22T00:00:00.000Z',

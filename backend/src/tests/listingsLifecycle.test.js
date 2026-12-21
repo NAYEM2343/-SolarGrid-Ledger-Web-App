@@ -46,6 +46,7 @@ describe('POST /api/listings - creating', () => {
         pricePerKwh: 8.25,
         remainingValue: 16.5,
         status: 'open',
+        storedStatus: 'open',
         createdAt: NOW.toISOString(),
         updatedAt: NOW.toISOString(),
         expiresAt: '2026-12-26T00:00:00.000Z', // default: 7 days

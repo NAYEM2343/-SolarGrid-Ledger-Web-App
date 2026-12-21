@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { setTradesActorProvider } from '../../../services/tradesApi.js';
-import { fetchParticipants } from '../services/marketplaceService.js';
+import { fetchListingCapacity, fetchParticipants } from '../services/marketplaceService.js';
 
 // DEMONSTRATION ONLY. There is no sign-in. This context remembers which
 // participant the person is pretending to be so it can be sent to the API as
@@ -30,7 +30,12 @@ function writeStored(value) {
 export function DemoIdentityProvider({ children }) {
   const [actingParticipantId, setActing] = useState(readStored);
   const [directory, setDirectory] = useState({ status: 'loading', participants: [], error: null });
+  const [capacity, setCapacity] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
+
+  // Keep synchronous provider updated immediately so child effects on mount
+  // (e.g. LedgerPage) send X-Demo-Participant-Id on their first request!
+  setTradesActorProvider(() => actingParticipantId || null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,15 +49,36 @@ export function DemoIdentityProvider({ children }) {
     return () => controller.abort();
   }, [reloadCount]);
 
+  const actingParticipant = useMemo(
+    () => directory.participants.find((p) => String(p.id) === actingParticipantId) ?? null,
+    [directory.participants, actingParticipantId],
+  );
+
+  // Fetch live available surplus for active prosumer.
+  useEffect(() => {
+    if (!actingParticipant || actingParticipant.role !== 'prosumer') {
+      setCapacity(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    fetchListingCapacity(actingParticipant.id, { signal: controller.signal })
+      .then(({ data }) => setCapacity(data))
+      .catch(() => {
+        if (!controller.signal.aborted) setCapacity(null);
+      });
+    return () => controller.abort();
+  }, [actingParticipant?.id, actingParticipant?.role, reloadCount]);
+
   const setActingParticipantId = useCallback((value) => {
     const next = value ? String(value) : '';
     writeStored(next);
+    setTradesActorProvider(() => next || null);
     setActing(next);
   }, []);
 
-  useEffect(() => {
-    setTradesActorProvider(() => actingParticipantId || null);
-  }, [actingParticipantId]);
+  const refreshActorMetrics = useCallback(() => {
+    setReloadCount((count) => count + 1);
+  }, []);
 
   // A remembered id that the server no longer lists would only produce
   // "unknown participant" errors, so drop it.
@@ -69,15 +95,17 @@ export function DemoIdentityProvider({ children }) {
   const value = useMemo(
     () => ({
       actingParticipantId,
-      actingParticipant:
-        directory.participants.find((p) => String(p.id) === actingParticipantId) ?? null,
+      actingParticipant,
+      availableSurplusKwh: capacity?.availableKwh ?? null,
+      verifiedSurplusKwh: capacity?.verifiedSurplusKwh ?? null,
       setActingParticipantId,
+      refreshActorMetrics,
       participants: directory.participants,
       participantsStatus: directory.status,
       participantsError: directory.error,
-      reloadParticipants: () => setReloadCount((count) => count + 1),
+      reloadParticipants: refreshActorMetrics,
     }),
-    [actingParticipantId, directory, setActingParticipantId],
+    [actingParticipantId, actingParticipant, capacity, directory, setActingParticipantId, refreshActorMetrics],
   );
 
   return <DemoIdentityContext.Provider value={value}>{children}</DemoIdentityContext.Provider>;

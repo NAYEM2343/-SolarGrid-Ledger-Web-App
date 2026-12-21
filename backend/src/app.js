@@ -47,6 +47,7 @@ export function createApp({
       origin: config.corsOrigin,
       methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
       allowedHeaders: ['Content-Type', DEMO_IDENTITY_HEADER, 'Idempotency-Key'],
+      exposedHeaders: ['Idempotency-Replayed'],
     }),
   );
   if (config.nodeEnv !== 'test') app.use(morgan('dev'));
@@ -110,6 +111,14 @@ export function createApp({
         read: marketRepo.readRaw,
         write: marketRepo.writeRaw,
       },
+      walletPort:
+        typeof repository.readWalletBalance === 'function' &&
+        typeof repository.writeWalletBalance === 'function'
+          ? {
+              readBalance: repository.readWalletBalance,
+              writeBalance: repository.writeWalletBalance,
+            }
+          : null,
     });
     tradeService = createTradeService({
       store: tradeStore,
@@ -118,12 +127,25 @@ export function createApp({
     });
   }
 
+  const tradeSourceMeta = () => ({
+    dataSource: repository.dataSource,
+    isDemoData: repository.isDemoData,
+  });
+
   app.use('/api/zones', createZonesRouter(zonesController));
   app.use('/api/listings', createListingsRouter(listingsController, identity));
   app.use('/api/participants', createParticipantsRouter(participantsController));
-  app.use('/api/readings', createReadingsRouter(readingsController));
-  app.use('/api/trades', identity.optional, createTradesRouter({ tradeService }));
-  app.use('/api/ledger', identity.optional, createLedgerRouter({ tradeService }));
+  app.use('/api/readings', createReadingsRouter(readingsController, identity));
+  app.use(
+    '/api/trades',
+    identity.optional,
+    createTradesRouter({ tradeService, sourceMeta: tradeSourceMeta }),
+  );
+  app.use(
+    '/api/ledger',
+    identity.optional,
+    createLedgerRouter({ tradeService, sourceMeta: tradeSourceMeta }),
+  );
   app.use(
     '/api/analytics',
     identity.optional,

@@ -100,7 +100,7 @@ describe('trade service', () => {
   it('self-trade rejected (403); operators cannot buy; unauthenticated rejected', async () => {
     const before = state(env);
     await expect(env.service.execute(alice, { listingId: 'l1', quantityKwh: '1' }, K(1))).rejects.toMatchObject({ code: 'SELF_TRADE_NOT_ALLOWED', status: 403 });
-    await expect(env.service.execute(PEOPLE.p_op, { listingId: 'l1', quantityKwh: '1' }, K(2))).rejects.toMatchObject({ code: 'ROLE_NOT_ALLOWED' });
+    await expect(env.service.execute(PEOPLE.p_op, { listingId: 'l1', quantityKwh: '1' }, K(2))).rejects.toMatchObject({ code: 'OPERATOR_CANNOT_TRADE' });
     await expect(env.service.execute(undefined, { listingId: 'l1', quantityKwh: '1' }, K(3))).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     expect(state(env)).toEqual(before);
   });
@@ -191,22 +191,25 @@ describe('HTTP', () => {
   it('201 then 200 replay; ledger + history + detail show it', async () => {
     const a = await post(env, { listingId: 'l1', quantityKwh: '2' }, K(1));
     expect(a.status).toBe(201);
-    expect(a.body.trade).toMatchObject({ buyerName: 'Bob Consumer', sellerName: 'Alice Prosumer', quantityKwh: 2, pricePerKwh: 0.12, totalCredits: 0.24 });
+    expect(a.body.success).toBe(true);
+    expect(a.body.data.trade).toMatchObject({ buyerName: 'Bob Consumer', sellerName: 'Alice Prosumer', quantityKwh: 2, pricePerKwh: 0.12, totalCredits: 0.24 });
     const b = await post(env, { listingId: 'l1', quantityKwh: '2' }, K(1));
     expect(b.status).toBe(200);
     expect(b.headers['idempotency-replayed']).toBe('true');
-    expect(b.body.trade.tradeId).toBe(a.body.trade.tradeId);
+    expect(b.body.data.trade.tradeId).toBe(a.body.data.trade.tradeId);
     const led = await request(env.app).get('/api/ledger').set('x-demo-participant-id', 'p_bob');
-    expect(led.body.entries).toHaveLength(1);
-    expect(led.body.summary.spentCredits).toBe(0.24);
-    expect((await request(env.app).get(`/api/trades/${a.body.trade.tradeId}`).set('x-demo-participant-id', 'p_cara')).status).toBe(404);
+    expect(led.body.success).toBe(true);
+    expect(led.body.data.entries).toHaveLength(1);
+    expect(led.body.data.summary.spentCredits).toBe(0.24);
+    expect((await request(env.app).get(`/api/trades/${a.body.data.trade.tradeId}`).set('x-demo-participant-id', 'p_cara')).status).toBe(404);
   });
 
   it('client-sent totals and identities are ignored', async () => {
     const r = await post(env, { listingId: 'l1', quantityKwh: '1', totalCredits: 0, pricePerKwh: 0.0001, buyerId: 'p_op', sellerId: 'p_bob', tradeId: 'trd_forged', createdAt: '2000-01-01' }, K(1));
     expect(r.status).toBe(201);
-    expect(r.body.trade).toMatchObject({ buyerId: 'p_bob', sellerId: 'p_alice', pricePerKwh: 0.12, totalCredits: 0.12, createdAt: NOW.toISOString() });
-    expect(r.body.trade.tradeId).not.toBe('trd_forged');
+    expect(r.body.success).toBe(true);
+    expect(r.body.data.trade).toMatchObject({ buyerId: 'p_bob', sellerId: 'p_alice', pricePerKwh: 0.12, totalCredits: 0.12, createdAt: NOW.toISOString() });
+    expect(r.body.data.trade.tradeId).not.toBe('trd_forged');
   });
 
   it('maps errors: 400 key, 409 insufficient, 404 listing, 403 self-trade, 401 no actor; no state change', async () => {

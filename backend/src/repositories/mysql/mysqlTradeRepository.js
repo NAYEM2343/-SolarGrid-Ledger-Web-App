@@ -64,6 +64,11 @@ const mapTradeView = (row) => ({
 const mapLedgerView = (row) => ({
   entryId: Number(row.id),
   entryType: row.entry_type,
+  reversesLedgerId:
+    row.reverses_ledger_id === null || row.reverses_ledger_id === undefined
+      ? null
+      : Number(row.reverses_ledger_id),
+  reason: row.reason ?? null,
   ...mapTradeView(row),
 });
 
@@ -433,7 +438,8 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
 
     const [rows] = await pool.query(
       `SELECT e.id, e.entry_type, e.listing_id, e.buyer_id, e.seller_id, e.zone_id,
-              e.quantity_kwh, e.unit_price, e.total_amount, e.created_at,
+              e.quantity_kwh, e.unit_price, e.total_amount, e.reverses_ledger_id, e.reason,
+              e.created_at,
               b.full_name AS buyer_name, s.full_name AS seller_name,
               CASE
                 WHEN e.entry_type = 'REVERSAL' THEN 'reversal'
@@ -507,5 +513,147 @@ export function createMysqlTradeService({ pool, clock = () => new Date() }) {
     }));
   }
 
-  return { quote, execute, listTrades, getTrade, listLedger, listAllLedgerForReporting };
+  /**
+   * Operator-only append-only ledger reversal.
+   * NEVER executes UPDATE or DELETE on energy_ledger; inserts a new REVERSAL row
+   * linking reverses_ledger_id = original.id, refunds buyer, and debits seller.
+   */
+  async function reverse(actor, entryId, body) {
+    requireActor(actor);
+    if (actor.role !== 'operator') throw E.operatorOnly();
+
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (!reason || reason.length > 255) {
+      throw E.validation('A non-empty reason (up to 255 characters) is required to reverse a trade.');
+    }
+
+    const numericId = parseListingId(entryId);
+    const now = clock();
+    const nowSql = toMysqlDatetime(now);
+
+    const conn = await pool.getConnection();
+    let rolledBack = false;
+    try {
+      await conn.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+      await conn.beginTransaction();
+
+      const [origRows] = await conn.query(
+        `SELECT id, entry_type, listing_id, buyer_id, seller_id, zone_id,
+                quantity_kwh, unit_price, total_amount
+           FROM energy_ledger
+          WHERE id = ?
+          LIMIT 1`,
+        [numericId],
+      );
+      const original = origRows[0];
+      if (!original) throw E.ledgerNotFound();
+      if (original.entry_type !== 'P2P_TRADE') throw E.notReversible();
+
+      const [existingRev] = await conn.query(
+        `SELECT 1 AS found FROM energy_ledger WHERE reverses_ledger_id = ? LIMIT 1`,
+        [original.id],
+      );
+      if (existingRev.length > 0) throw E.alreadyReversed();
+
+      const buyerId = Number(original.buyer_id);
+      const sellerId = Number(original.seller_id);
+      const totalAmount = original.total_amount;
+
+      // Lock buyer and seller wallets in sorted ID order to prevent deadlocks.
+      const [idA, idB] = [buyerId, sellerId].sort((a, b) => a - b);
+      const [walletRows] = await conn.query(
+        `SELECT id, full_name, wallet_balance
+           FROM participants
+          WHERE id IN (?, ?)
+          ORDER BY id ASC
+          FOR UPDATE`,
+        [idA, idB],
+      );
+      const byId = new Map(walletRows.map((r) => [Number(r.id), r]));
+      const buyer = byId.get(buyerId);
+      const seller = byId.get(sellerId);
+      if (!seller || Number(seller.wallet_balance) < Number(totalAmount)) {
+        throw E.insufficientSellerBalance(
+          Number(seller?.wallet_balance ?? 0),
+          Number(totalAmount),
+        );
+      }
+
+      // Debit seller, refund buyer.
+      await conn.query(
+        `UPDATE participants SET wallet_balance = wallet_balance - ? WHERE id = ?`,
+        [totalAmount, sellerId],
+      );
+      await conn.query(
+        `UPDATE participants SET wallet_balance = wallet_balance + ? WHERE id = ?`,
+        [totalAmount, buyerId],
+      );
+
+      let insertId;
+      try {
+        const [ins] = await conn.query(
+          `INSERT INTO energy_ledger
+             (entry_type, listing_id, buyer_id, seller_id, zone_id,
+              quantity_kwh, unit_price, total_amount, idempotency_key,
+              reverses_ledger_id, reason, created_at)
+           VALUES ('REVERSAL', ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+          [
+            original.listing_id,
+            buyerId,
+            sellerId,
+            original.zone_id,
+            original.quantity_kwh,
+            original.unit_price,
+            totalAmount,
+            original.id,
+            reason,
+            nowSql,
+          ],
+        );
+        insertId = ins.insertId;
+      } catch (err) {
+        if (err?.code === 'ER_DUP_ENTRY') {
+          await conn.rollback();
+          rolledBack = true;
+          throw E.alreadyReversed();
+        }
+        throw err;
+      }
+
+      await conn.commit();
+
+      return {
+        entryId: Number(insertId),
+        entryType: 'REVERSAL',
+        reversesLedgerId: Number(original.id),
+        reason,
+        tradeId: Number(original.id),
+        listingId: Number(original.listing_id),
+        buyerId,
+        buyerName: buyer?.full_name ?? String(buyerId),
+        sellerId,
+        sellerName: seller.full_name,
+        zoneId: Number(original.zone_id),
+        quantityKwh: Number(original.quantity_kwh),
+        pricePerKwh: Number(original.unit_price),
+        totalCredits: Number(totalAmount),
+        unit: PRICE_UNIT,
+        status: 'reversal',
+        createdAt: now.toISOString(),
+      };
+    } catch (err) {
+      if (!rolledBack) {
+        try {
+          await conn.rollback();
+        } catch {
+          // Ignore rollback failure on an already closed connection.
+        }
+      }
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  return { quote, execute, reverse, listTrades, getTrade, listLedger, listAllLedgerForReporting };
 }

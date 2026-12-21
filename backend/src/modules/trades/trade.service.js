@@ -11,61 +11,106 @@ const MAX_LIMIT = 200;
 
 /** Strict kWh parse: positive, max 3 decimals, no exponent. Returns integer milli-kWh. */
 export function parseQuantity(input) {
-  if (typeof input !== 'string' && typeof input !== 'number') throw E.validation('quantityKwh must be a positive number.');
+  if (typeof input !== 'string' && typeof input !== 'number') {
+    throw E.validation('quantityKwh must be a positive number.');
+  }
   const text = String(input).trim();
-  if (!QTY_PATTERN.test(text)) throw E.validation('quantityKwh must be a positive number with at most 3 decimal places.');
+  if (!QTY_PATTERN.test(text)) {
+    throw E.validation('quantityKwh must be a positive number with at most 3 decimal places.');
+  }
   const milli = toMilliKwh(Number(text));
-  if (!Number.isSafeInteger(milli) || milli <= 0) throw E.validation('quantityKwh must be greater than zero.');
+  if (!Number.isSafeInteger(milli) || milli <= 0) {
+    throw E.validation('quantityKwh must be greater than zero.');
+  }
   return milli;
 }
 
 /**
- * Trade service.
+ * Trade & append-only ledger service (mock mode).
  *
  * Sequence for execute(), all inside ONE store.transaction:
- *   0 validate shape + Idempotency-Key + actor            -> 400/401
- *   1 idempotency lookup (buyer+key)                      -> replay original | 409 on different payload
- *   2 load listing                                        -> 404
- *   3 role / status / expiry / self-trade / quantity      -> 403/409
+ *   0 validate shape + Idempotency-Key + actor              -> 400/401
+ *   1 idempotency lookup (buyer+key)                        -> replay original | 409 on different payload
+ *   2 load listing                                          -> 404
+ *   3 role / status / expiry / self-trade / quantity        -> 403/409
  *   4 server derives price + total from the listing row
- *   5 stage: listing remaining-=qty (filled at 0), trade, ledger entry, idempotency record
- *   6 commit (store swaps draft in; any earlier throw leaves nothing behind)
- * Buyer = req.actor, seller = listing row, price/total = listing + shared valueOf(). Client sends only listingId + quantityKwh.
+ *   5 check & stage wallet debit/credit (if walletPort set) -> 409 INSUFFICIENT_BALANCE
+ *   6 stage: listing remaining-=qty (filled at 0), trade, ledger entry, idempotency record
+ *   7 commit (store swaps draft & overlays in; any throw leaves nothing behind)
  */
-export function createTradeService({ store, participants, clock = () => new Date(), idGen = () => crypto.randomUUID() }) {
+export function createTradeService({
+  store,
+  participants,
+  clock = () => new Date(),
+  idGen = () => crypto.randomUUID(),
+}) {
   const nameOf = (id) => participants.get(id)?.name ?? id;
 
   function evaluate(listing, actor, milli, now) {
     if (!listing) throw E.listingNotFound();
-    if (actor.role === 'operator') throw E.roleNotAllowed();
+    if (actor.role === 'operator') throw E.operatorCannotTrade();
     if (listing.status === 'cancelled') throw E.listingUnavailable('cancelled');
     if (listing.status === 'filled') throw E.listingUnavailable('sold out');
     if (listing.status !== 'open') throw E.listingUnavailable(String(listing.status));
-    if (listing.expiresAt && new Date(listing.expiresAt) <= now) throw E.listingUnavailable('expired');
-    if (listing.sellerId === actor.id) throw E.selfTrade();
+    if (listing.expiresAt && new Date(listing.expiresAt) <= now) {
+      throw E.listingUnavailable('expired');
+    }
+    if (String(listing.sellerId) === String(actor.id)) throw E.selfTrade();
     const remainingMilli = toMilliKwh(listing.remainingKwh);
     if (remainingMilli <= 0) throw E.listingUnavailable('sold out');
-    if (milli > remainingMilli) throw E.insufficient(listing.remainingKwh, fromMilliKwh(milli));
+    if (milli > remainingMilli) {
+      throw E.insufficient(listing.remainingKwh, fromMilliKwh(milli));
+    }
     const quantityKwh = fromMilliKwh(milli);
-    return { remainingMilli, quantityKwh, totalCredits: valueOf(quantityKwh, listing.pricePerKwh) };
+    return {
+      remainingMilli,
+      quantityKwh,
+      totalCredits: valueOf(quantityKwh, listing.pricePerKwh),
+    };
   }
 
   function parseRequest(body) {
     const { listingId, quantityKwh } = body || {};
-    if (typeof listingId !== 'string' || !listingId || listingId.length > 64) throw E.validation('listingId is required.');
+    if (typeof listingId !== 'string' || !listingId || listingId.length > 64) {
+      throw E.validation('listingId is required.');
+    }
     return { listingId, milli: parseQuantity(quantityKwh) };
   }
+
   const requireActor = (a) => {
     if (!a || !a.id) throw E.unauthenticated();
   };
 
   const tradeView = (t) => ({
-    tradeId: t.id, listingId: t.listingId,
-    buyerId: t.buyerId, buyerName: t.buyerName, sellerId: t.sellerId, sellerName: t.sellerName,
-    quantityKwh: t.quantityKwh, pricePerKwh: t.pricePerKwh, totalCredits: t.totalCredits,
-    unit: t.unit, status: t.status, createdAt: t.createdAt,
+    tradeId: t.id,
+    listingId: t.listingId,
+    buyerId: t.buyerId,
+    buyerName: t.buyerName,
+    sellerId: t.sellerId,
+    sellerName: t.sellerName,
+    quantityKwh: t.quantityKwh,
+    pricePerKwh: t.pricePerKwh,
+    totalCredits: t.totalCredits,
+    unit: t.unit,
+    status: t.status,
+    createdAt: t.createdAt,
   });
-  const ledgerView = (e) => ({ entryId: e.id, entryType: e.entryType, ...tradeView({ ...e, id: e.tradeId, status: 'completed' }) });
+
+  const ledgerView = (e, reversedIds = new Set()) => {
+    const effectiveStatus =
+      e.entryType === 'REVERSAL'
+        ? 'reversal'
+        : reversedIds.has(String(e.id))
+          ? 'reversed'
+          : 'completed';
+    return {
+      entryId: e.id,
+      entryType: e.entryType,
+      reversesLedgerId: e.reversesLedgerId ?? null,
+      reason: e.reason ?? null,
+      ...tradeView({ ...e, id: e.tradeId, status: effectiveStatus }),
+    };
+  };
 
   async function quote(actor, body) {
     requireActor(actor);
@@ -74,10 +119,20 @@ export function createTradeService({ store, participants, clock = () => new Date
     return store.read((tx) => {
       const listing = tx.listings.get(listingId);
       const { quantityKwh, totalCredits } = evaluate(listing, actor, milli, now);
+      const buyerBalance = tx.wallets ? tx.wallets.get(actor.id) : null;
       return {
-        listingId, sellerId: listing.sellerId, sellerName: nameOf(listing.sellerId),
-        quantityKwh, pricePerKwh: listing.pricePerKwh, totalCredits, unit: PRICE_UNIT,
-        quotedAt: now.toISOString(), indicative: true,
+        listingId,
+        sellerId: listing.sellerId,
+        sellerName: nameOf(listing.sellerId),
+        quantityKwh,
+        pricePerKwh: listing.pricePerKwh,
+        totalCredits,
+        unit: PRICE_UNIT,
+        buyerBalance: buyerBalance !== null ? buyerBalance : undefined,
+        projectedBalance:
+          buyerBalance !== null ? (toCents(buyerBalance) - toCents(totalCredits)) / 100 : undefined,
+        quotedAt: now.toISOString(),
+        indicative: true,
       };
     });
   }
@@ -98,24 +153,121 @@ export function createTradeService({ store, participants, clock = () => new Date
       const now = clock();
       const listing = tx.listings.get(listingId);
       const { remainingMilli, quantityKwh, totalCredits } = evaluate(listing, actor, milli, now);
+      const totalCents = toCents(totalCredits);
+
+      // Atomic wallet check & debit/credit when wallets are tracked.
+      if (tx.wallets) {
+        const buyerBal = tx.wallets.get(actor.id);
+        const sellerBal = tx.wallets.get(listing.sellerId);
+        if (buyerBal !== null) {
+          const buyerCents = toCents(buyerBal);
+          if (buyerCents < totalCents) {
+            throw E.insufficientBalance(buyerBal, totalCredits);
+          }
+          tx.wallets.set(actor.id, (buyerCents - totalCents) / 100);
+        }
+        if (sellerBal !== null) {
+          const sellerCents = toCents(sellerBal);
+          tx.wallets.set(listing.sellerId, (sellerCents + totalCents) / 100);
+        }
+      }
 
       const iso = now.toISOString();
       const left = fromMilliKwh(remainingMilli - milli);
       const trade = {
-        id: `trd_${idGen()}`, listingId: listing.id,
-        buyerId: actor.id, buyerName: actor.name ?? nameOf(actor.id),
-        sellerId: listing.sellerId, sellerName: nameOf(listing.sellerId),
-        quantityKwh, pricePerKwh: listing.pricePerKwh, totalCredits, totalCents: toCents(totalCredits),
-        unit: PRICE_UNIT, status: 'completed', createdAt: iso,
+        id: `trd_${idGen()}`,
+        listingId: listing.id,
+        buyerId: actor.id,
+        buyerName: actor.name ?? nameOf(actor.id),
+        sellerId: listing.sellerId,
+        sellerName: nameOf(listing.sellerId),
+        quantityKwh,
+        pricePerKwh: listing.pricePerKwh,
+        totalCredits,
+        totalCents,
+        unit: PRICE_UNIT,
+        status: 'completed',
+        createdAt: iso,
       };
 
-      tx.listings.set(listing.id, { ...listing, remainingKwh: left, status: left === 0 ? 'filled' : 'open', updatedAt: iso });
+      tx.listings.set(listing.id, {
+        ...listing,
+        remainingKwh: left,
+        status: left === 0 ? 'filled' : 'open',
+        updatedAt: iso,
+      });
       tx.trades.insert(trade);
       tx.ledger.append({ ...trade, id: `led_${idGen()}`, tradeId: trade.id, entryType: 'P2P_TRADE' });
       tx.idempotency.put(actor.id, key, { fingerprint, tradeId: trade.id, createdAt: iso });
       return { trade, replayed: false };
     });
     return { trade: tradeView(trade), replayed };
+  }
+
+  /**
+   * Operator-only append-only ledger reversal.
+   * NEVER updates or deletes the original P2P_TRADE row; appends a REVERSAL row
+   * linking reversesLedgerId = original.id, refunds buyer, and debits seller.
+   */
+  async function reverse(actor, entryId, body) {
+    requireActor(actor);
+    if (actor.role !== 'operator') throw E.operatorOnly();
+
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (!reason || reason.length > 255) {
+      throw E.validation('A non-empty reason (up to 255 characters) is required to reverse a trade.');
+    }
+
+    const reversalEntry = await store.transaction(async (tx) => {
+      const original = tx.ledger.getById(entryId);
+      if (!original) throw E.ledgerNotFound();
+      if (original.entryType !== 'P2P_TRADE') throw E.notReversible();
+      if (tx.ledger.hasReversal(original.id)) throw E.alreadyReversed();
+
+      const totalCents = toCents(original.totalCredits);
+
+      // Refund buyer and debit seller atomically (obeying wallet_balance >= 0).
+      if (tx.wallets) {
+        const sellerBal = tx.wallets.get(original.sellerId);
+        const buyerBal = tx.wallets.get(original.buyerId);
+        if (sellerBal !== null) {
+          const sellerCents = toCents(sellerBal);
+          if (sellerCents < totalCents) {
+            throw E.insufficientSellerBalance(sellerBal, original.totalCredits);
+          }
+          tx.wallets.set(original.sellerId, (sellerCents - totalCents) / 100);
+        }
+        if (buyerBal !== null) {
+          const buyerCents = toCents(buyerBal);
+          tx.wallets.set(original.buyerId, (buyerCents + totalCents) / 100);
+        }
+      }
+
+      const iso = clock().toISOString();
+      const reversal = {
+        id: `led_${idGen()}`,
+        tradeId: original.tradeId,
+        entryType: 'REVERSAL',
+        reversesLedgerId: original.id,
+        reason,
+        listingId: original.listingId,
+        buyerId: original.buyerId,
+        buyerName: original.buyerName,
+        sellerId: original.sellerId,
+        sellerName: original.sellerName,
+        quantityKwh: original.quantityKwh,
+        pricePerKwh: original.pricePerKwh,
+        totalCredits: original.totalCredits,
+        totalCents,
+        unit: PRICE_UNIT,
+        status: 'reversal',
+        createdAt: iso,
+      };
+      tx.ledger.append(reversal);
+      return reversal;
+    });
+
+    return ledgerView(reversalEntry);
   }
 
   const page = ({ limit, offset }) => ({
@@ -126,16 +278,23 @@ export function createTradeService({ store, participants, clock = () => new Date
 
   async function listTrades(actor, { role = 'all', limit, offset } = {}) {
     requireActor(actor);
-    if (!['all', 'buyer', 'seller'].includes(role)) throw E.validation('role must be buyer, seller or all.');
+    if (!['all', 'buyer', 'seller'].includes(role)) {
+      throw E.validation('role must be buyer, seller or all.');
+    }
     const p = page({ limit, offset });
-    return store.read((tx) => ({ trades: tx.trades.list(scopeOf(actor), { role, ...p }).map(tradeView), ...p }));
+    return store.read((tx) => ({
+      trades: tx.trades.list(scopeOf(actor), { role, ...p }).map(tradeView),
+      ...p,
+    }));
   }
 
   async function getTrade(actor, id) {
     requireActor(actor);
     return store.read((tx) => {
       const t = tx.trades.get(id);
-      if (!t || (actor.role !== 'operator' && t.buyerId !== actor.id && t.sellerId !== actor.id)) throw E.tradeNotFound();
+      if (!t || (actor.role !== 'operator' && t.buyerId !== actor.id && t.sellerId !== actor.id)) {
+        throw E.tradeNotFound();
+      }
       return tradeView(t);
     });
   }
@@ -145,18 +304,46 @@ export function createTradeService({ store, participants, clock = () => new Date
     const p = page({ limit, offset });
     return store.read((tx) => {
       const all = tx.ledger.forActor(scopeOf(actor)).reverse();
+      const reversedIds = new Set(
+        all
+          .filter((e) => e.entryType === 'REVERSAL' && e.reversesLedgerId != null)
+          .map((e) => String(e.reversesLedgerId)),
+      );
+
       let summary = null;
       if (actor.role !== 'operator') {
-        let b = 0, s = 0, spent = 0, earned = 0;
+        let b = 0,
+          s = 0,
+          spent = 0,
+          earned = 0;
         for (const e of all) {
-          if (e.buyerId === actor.id) { b += toMilliKwh(e.quantityKwh); spent += e.totalCents; }
-          if (e.sellerId === actor.id) { s += toMilliKwh(e.quantityKwh); earned += e.totalCents; }
+          if (e.entryType !== 'P2P_TRADE') continue;
+          if (reversedIds.has(String(e.id))) continue; // net out reversed trades in summary
+          if (e.buyerId === actor.id) {
+            b += toMilliKwh(e.quantityKwh);
+            spent += e.totalCents;
+          }
+          if (e.sellerId === actor.id) {
+            s += toMilliKwh(e.quantityKwh);
+            earned += e.totalCents;
+          }
         }
-        summary = { boughtKwh: fromMilliKwh(b), soldKwh: fromMilliKwh(s), spentCredits: spent / 100, earnedCredits: earned / 100, unit: PRICE_UNIT };
+        summary = {
+          boughtKwh: fromMilliKwh(b),
+          soldKwh: fromMilliKwh(s),
+          spentCredits: spent / 100,
+          earnedCredits: earned / 100,
+          unit: PRICE_UNIT,
+        };
       }
-      return { entries: all.slice(p.offset, p.offset + p.limit).map(ledgerView), total: all.length, ...p, summary };
+      return {
+        entries: all.slice(p.offset, p.offset + p.limit).map((e) => ledgerView(e, reversedIds)),
+        total: all.length,
+        ...p,
+        summary,
+      };
     });
   }
 
-  return { quote, execute, listTrades, getTrade, listLedger };
+  return { quote, execute, reverse, listTrades, getTrade, listLedger };
 }

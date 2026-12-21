@@ -27,6 +27,13 @@ export function createParticipantsService({
         name: participant.name,
         role: participant.role,
         zone: { id: participant.zoneId, name: zoneName.get(participant.zoneId) },
+        ...(participant.walletBalance !== undefined
+          ? { walletBalance: Number(participant.walletBalance) }
+          : {}),
+        ...(participant.openingBalance !== undefined
+          ? { openingBalance: Number(participant.openingBalance) }
+          : {}),
+        ...(participant.isActive !== undefined ? { isActive: Boolean(participant.isActive) } : {}),
       }));
       return {
         data,

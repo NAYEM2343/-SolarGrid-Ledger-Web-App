@@ -1,3 +1,4 @@
+import { ValidationError } from '../../shared/errors.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
 import { parseCreateReadingBody, parseReadingsQuery } from './readings.validation.js';
 
@@ -11,6 +12,14 @@ export function createReadingsController({ service, clock }) {
     async create(req, res) {
       const input = parseCreateReadingBody(req.body, clock());
       sendSuccess(res, await service.createReading(input), 201);
+    },
+
+    async verify(req, res) {
+      const rawId = String(req.params.id ?? '').trim();
+      if (!/^[1-9]\d*$/.test(rawId)) {
+        throw new ValidationError([{ field: 'id', message: 'Reading id must be a positive integer.' }]);
+      }
+      sendSuccess(res, await service.verifyReading(Number(rawId), req.actor, clock()));
     },
   };
 }
