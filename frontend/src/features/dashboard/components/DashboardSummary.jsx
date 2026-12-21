@@ -24,12 +24,14 @@ export default function DashboardSummary({ period, totals, zoneName }) {
           label="Energy generated"
           value={formatKwh(totals.generatedKwh)}
           unit="kWh"
+          tone="amber"
           hint="Total generated across the matching readings."
         />
         <StatCard
           label="Energy consumed"
           value={formatKwh(totals.consumedKwh)}
           unit="kWh"
+          tone="cyan"
           hint="Total consumed across the matching readings."
         />
         <StatCard

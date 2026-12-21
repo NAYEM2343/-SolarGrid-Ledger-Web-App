@@ -1,9 +1,10 @@
+import { GridZoneIcon } from '../../../components/common/Icons.jsx';
 import { formatCount, formatKwh, formatSignedKwh } from '../utils/format.js';
 
 const GRID_STATUS = {
-  online: { tone: 'positive', label: 'Grid online' },
-  degraded: { tone: 'warning', label: 'Grid degraded' },
-  offline: { tone: 'negative', label: 'Grid offline' },
+  online: { tone: 'positive', dot: '', label: 'Grid online' },
+  degraded: { tone: 'warning', dot: 'status-dot--amber', label: 'Grid degraded' },
+  offline: { tone: 'negative', dot: 'status-dot--red', label: 'Grid offline' },
 };
 
 function surplusWord(value) {
@@ -18,16 +19,40 @@ export default function ZoneSummaryList({ zones }) {
       <h2 id="zones-heading">Microgrid zones</h2>
       <ul className="zone-grid">
         {zones.map((zone) => {
-          const grid = GRID_STATUS[zone.gridStatus] ?? { tone: 'neutral', label: zone.gridStatus };
+          const grid = GRID_STATUS[zone.gridStatus] ?? { tone: 'neutral', dot: '', label: zone.gridStatus };
+          const totalFlow = Math.max(0, Number(zone.generatedKwh) || 0) + Math.max(0, Number(zone.consumedKwh) || 0);
+          const genPct = totalFlow > 0 ? Math.round(((Number(zone.generatedKwh) || 0) / totalFlow) * 100) : 0;
+          const conPct = totalFlow > 0 ? 100 - genPct : 0;
+
           return (
             <li key={zone.zoneId} className="zone-card card">
               <div className="zone-card__header">
-                <h3>{zone.name}</h3>
-                <span className={`badge badge--${grid.tone}`}>{grid.label}</span>
+                <h3 className="zone-card__title">
+                  <GridZoneIcon size={16} className="zone-card__icon" />
+                  <span>{zone.name}</span>
+                </h3>
+                <span className={`badge badge--${grid.tone}`}>
+                  <span className={`status-dot ${grid.dot}`} aria-hidden="true" />
+                  {grid.label}
+                </span>
               </div>
               <p className="zone-card__location">
                 {zone.location}. Capacity {formatCount(zone.capacityKw)} kW.
               </p>
+
+              {totalFlow > 0 ? (
+                <div>
+                  <div className="zone-card__ratio" aria-hidden="true">
+                    <div className="zone-card__ratio-gen" style={{ width: `${genPct}%` }} />
+                    <div className="zone-card__ratio-con" style={{ width: `${conPct}%` }} />
+                  </div>
+                  <div className="zone-card__ratio-legend" aria-hidden="true">
+                    <span>Gen {genPct}%</span>
+                    <span>Load {conPct}%</span>
+                  </div>
+                </div>
+              ) : null}
+
               <dl className="zone-card__metrics">
                 <div>
                   <dt>Participants</dt>

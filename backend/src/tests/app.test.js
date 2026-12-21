@@ -141,6 +141,14 @@ describe('config', () => {
       nodeEnv: 'development',
       corsOrigin: ['http://localhost:5173'],
       dataSource: 'mock',
+      db: {
+        host: '127.0.0.1',
+        port: 3306,
+        user: '',
+        password: '',
+        database: 'solargrid_ledger',
+        poolSize: 10,
+      },
     });
   });
 

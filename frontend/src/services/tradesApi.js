@@ -1,31 +1,51 @@
+import { API_BASE_URL, ApiError } from './apiClient.js';
+
 /**
  * Trades/ledger API client.
- * INTEGRATION: if the repo already has an API helper that adds the X-Demo-Participant-Id header,
- * replace `request` below with it. The component code only depends on the function names here.
+ * Reuses the shared API_BASE_URL and ApiError from apiClient.js while keeping
+ * the Task 08 trades/ledger response shapes compatible with existing screens.
  */
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000').replace(
-  /\/+$/,
-  '',
-);
 
 let actorIdProvider = () => null;
 export const setTradesActorProvider = (fn) => { actorIdProvider = fn; };
 
-async function request(path, { method = 'GET', body, headers = {} } = {}) {
+async function request(path, { method = 'GET', body, headers = {}, signal } = {}) {
   const actorId = actorIdProvider();
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: { ...(actorId ? { 'X-Demo-Participant-Id': actorId } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(actorId ? { 'X-Demo-Participant-Id': String(actorId) } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new ApiError({
+      code: 'NETWORK_ERROR',
+      message: 'Could not reach the SolarGrid API. Check that the backend is running, then try again.',
+    });
+  }
+
   let data = null;
-  try { data = await res.json(); } catch { /* non-JSON */ }
-  if (!res.ok) {
-    const err = new Error(data?.error?.message || `Request failed (${res.status})`);
-    err.code = data?.error?.code;
-    err.status = res.status;
-    err.details = data?.error?.details;
-    throw err;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok || data?.success === false) {
+    throw new ApiError({
+      status: res.status,
+      code: data?.error?.code ?? 'HTTP_ERROR',
+      message: data?.error?.message ?? `Request failed (${res.status})`,
+      details: data?.error?.details ?? [],
+    });
   }
   return data;
 }

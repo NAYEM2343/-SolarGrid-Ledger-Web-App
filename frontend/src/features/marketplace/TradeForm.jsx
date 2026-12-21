@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import { quoteTrade, executeTrade } from '../../services/tradesApi.js';
 
 const QTY = /^\d{1,9}(\.\d{1,3})?$/;
-const newKey = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+const newKey = () =>
+  globalThis.crypto?.randomUUID
+    ? crypto.randomUUID()
+    : `k-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 
 /**
  * Props: listing = { id, remainingKwh, pricePerKwh, seller?: { name } }, onTraded?(trade), onClose?()
@@ -22,7 +25,9 @@ export default function TradeForm({ listing, onTraded, onClose }) {
   async function review(e) {
     e.preventDefault();
     setMessage(null);
-    if (!QTY.test(qty.trim()) || Number(qty) <= 0) return setMessage({ kind: 'error', text: 'Enter a quantity above 0 with at most 3 decimals.' });
+    if (!QTY.test(qty.trim()) || Number(qty) <= 0) {
+      return setMessage({ kind: 'error', text: 'Enter a quantity above 0 with at most 3 decimals.' });
+    }
     setBusy(true);
     try {
       setQuote(await quoteTrade(listing.id, qty.trim()));
@@ -30,71 +35,150 @@ export default function TradeForm({ listing, onTraded, onClose }) {
       setStep('confirm');
     } catch (err) {
       setMessage({ kind: 'error', text: err.message });
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function confirm() {
     if (inFlight.current) return; // blocks double-clicks
-    inFlight.current = true; setBusy(true); setMessage(null);
+    inFlight.current = true;
+    setBusy(true);
+    setMessage(null);
     try {
       const { trade: t, replayed } = await executeTrade(listing.id, qty.trim(), keyRef.current);
-      setTrade(t); setStep('receipt');
-      if (replayed) setMessage({ kind: 'warn', text: 'This request was already completed. Showing the original trade; you were not charged twice.' });
+      setTrade(t);
+      setStep('receipt');
+      if (replayed) {
+        setMessage({
+          kind: 'warn',
+          text: 'This request was already completed. Showing the original trade; you were not charged twice.',
+        });
+      }
       onTraded?.(t);
     } catch (err) {
       if (err.code === 'INSUFFICIENT_QUANTITY' || err.code === 'LISTING_UNAVAILABLE') {
-        setMessage({ kind: 'error', text: `${err.message} Please review again.` }); setStep('input');
+        setMessage({ kind: 'error', text: `${err.message} Please review again.` });
+        setStep('input');
       } else if (!err.status) {
         // network failure: outcome unknown -> keep the SAME key so retry cannot double-trade
-        setMessage({ kind: 'warn', text: 'Connection problem. The trade may or may not have gone through. Press Confirm again to retry safely.' });
+        setMessage({
+          kind: 'warn',
+          text: 'Connection problem. The trade may or may not have gone through. Press Confirm again to retry safely.',
+        });
       } else {
         setMessage({ kind: 'error', text: err.message });
       }
-    } finally { inFlight.current = false; setBusy(false); }
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   }
 
   return (
     <section aria-label="Buy energy" className="trade-form">
-      <h2>Buy energy from listing {listing.id}</h2>
-      {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={`msg msg-${message.kind}`}>{message.text}</p>}
+      <div className="trade-form__header">
+        <div>
+          <h2>Buy energy from listing {listing.id}</h2>
+          <p className="trade-form__meta">
+            Available: {listing.remainingKwh} kWh at {listing.pricePerKwh} credits/kWh
+          </p>
+        </div>
+        <span className="badge badge--info">
+          {step === 'input' ? 'Step 1 of 3' : step === 'confirm' ? 'Step 2 of 3' : 'Completed'}
+        </span>
+      </div>
+
+      {message && (
+        <p role={message.kind === 'error' ? 'alert' : 'status'} className={`msg msg-${message.kind}`}>
+          {message.text}
+        </p>
+      )}
 
       {step === 'input' && (
         <form onSubmit={review} noValidate>
-          <p>Available: {listing.remainingKwh} kWh at {listing.pricePerKwh} credits/kWh</p>
-          <label htmlFor={`qty-${listing.id}`}>Quantity (kWh)</label>
-          <input id={`qty-${listing.id}`} inputMode="decimal" autoComplete="off" value={qty} onChange={(e) => setQty(e.target.value)} />
-          <button type="submit" disabled={busy}>Review trade</button>
-          {onClose && <button type="button" onClick={onClose}>Cancel</button>}
+          <div className="trade-form__field">
+            <label htmlFor={`qty-${listing.id}`}>Quantity (kWh)</label>
+            <input
+              id={`qty-${listing.id}`}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="e.g. 10.5"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+            />
+          </div>
+          <div className="trade-form__actions">
+            <button type="submit" className="btn btn--primary" disabled={busy}>
+              Review trade
+            </button>
+            {onClose && (
+              <button type="button" className="btn" onClick={onClose}>
+                Cancel
+              </button>
+            )}
+          </div>
         </form>
       )}
 
       {step === 'confirm' && quote && (
         <div>
-          <p>Calculated by the server. Availability and price are checked again when you confirm.</p>
-          <dl>
-            <dt>Seller</dt><dd>{quote.sellerName}</dd>
-            <dt>Quantity</dt><dd>{quote.quantityKwh} kWh</dd>
-            <dt>Unit price</dt><dd>{quote.pricePerKwh} {quote.unit}/kWh</dd>
-            <dt>Total</dt><dd>{quote.totalCredits} {quote.unit}</dd>
+          <p className="trade-form__meta">
+            Calculated by the server. Availability and price are checked again when you confirm.
+          </p>
+          <dl className="trade-form__dl">
+            <dt>Seller</dt>
+            <dd>{quote.sellerName}</dd>
+            <dt>Quantity</dt>
+            <dd>{quote.quantityKwh} kWh</dd>
+            <dt>Unit price</dt>
+            <dd>
+              {quote.pricePerKwh} {quote.unit}/kWh
+            </dd>
+            <dt>Total</dt>
+            <dd>
+              {quote.totalCredits} {quote.unit}
+            </dd>
           </dl>
-          <button type="button" onClick={confirm} disabled={busy}>Confirm trade</button>
-          <button type="button" onClick={() => setStep('input')} disabled={busy}>Back</button>
+          <div className="trade-form__actions">
+            <button type="button" className="btn btn--primary" onClick={confirm} disabled={busy}>
+              Confirm trade
+            </button>
+            <button type="button" className="btn" onClick={() => setStep('input')} disabled={busy}>
+              Back
+            </button>
+          </div>
         </div>
       )}
 
       {step === 'receipt' && trade && (
         <div>
           <h3>Trade completed</h3>
-          <dl>
-            <dt>Trade ID</dt><dd>{trade.tradeId}</dd>
-            <dt>Buyer</dt><dd>{trade.buyerName}</dd>
-            <dt>Seller</dt><dd>{trade.sellerName}</dd>
-            <dt>Quantity</dt><dd>{trade.quantityKwh} kWh</dd>
-            <dt>Unit price</dt><dd>{trade.pricePerKwh} {trade.unit}/kWh</dd>
-            <dt>Total</dt><dd>{trade.totalCredits} {trade.unit}</dd>
-            <dt>Time</dt><dd>{new Date(trade.createdAt).toLocaleString()}</dd>
+          <dl className="trade-form__dl">
+            <dt>Trade ID</dt>
+            <dd>{trade.tradeId}</dd>
+            <dt>Buyer</dt>
+            <dd>{trade.buyerName}</dd>
+            <dt>Seller</dt>
+            <dd>{trade.sellerName}</dd>
+            <dt>Quantity</dt>
+            <dd>{trade.quantityKwh} kWh</dd>
+            <dt>Unit price</dt>
+            <dd>
+              {trade.pricePerKwh} {trade.unit}/kWh
+            </dd>
+            <dt>Total</dt>
+            <dd>
+              {trade.totalCredits} {trade.unit}
+            </dd>
+            <dt>Time</dt>
+            <dd>{new Date(trade.createdAt).toLocaleString()}</dd>
           </dl>
-          {onClose && <button type="button" onClick={onClose}>Done</button>}
+          {onClose && (
+            <button type="button" className="btn btn--primary" onClick={onClose}>
+              Done
+            </button>
+          )}
         </div>
       )}
     </section>

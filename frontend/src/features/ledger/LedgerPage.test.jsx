@@ -63,7 +63,8 @@ describe('LedgerPage', () => {
 
     await screen.findByText('t-1');
     expect(screen.getByText('Amina Rahman')).toBeInTheDocument();
-    expect(screen.getByText('Bought: 5 kWh')).toBeInTheDocument();
+    expect(screen.getByText('Bought')).toBeInTheDocument();
+    expect(screen.getByText('5 kWh')).toBeInTheDocument();
 
     const loadMoreBtn = screen.getByRole('button', { name: 'Load more' });
     fireEvent.click(loadMoreBtn);

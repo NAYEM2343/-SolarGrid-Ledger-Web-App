@@ -6,6 +6,7 @@ export function createReportingSourceFromRepositories({
   energyRepository,
   marketplaceRepository,
   tradeStore,
+  tradeService,
   clock = () => new Date(),
 }) {
   return {
@@ -54,6 +55,9 @@ export function createReportingSourceFromRepositories({
     },
 
     async getLedgerEntries() {
+      if (tradeService?.listAllLedgerForReporting) {
+        return tradeService.listAllLedgerForReporting();
+      }
       if (!tradeStore) return [];
       const [participants, rawEntries] = await Promise.all([
         energyRepository.listParticipants(),

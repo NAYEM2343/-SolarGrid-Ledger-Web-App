@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PlusIcon } from '../../../components/common/Icons.jsx';
 import Pagination from '../../../components/common/Pagination.jsx';
 import DemoDataNotice from '../../../components/feedback/DemoDataNotice.jsx';
 import EmptyState from '../../../components/feedback/EmptyState.jsx';
@@ -83,6 +84,7 @@ export default function MarketplacePage() {
           </p>
         </div>
         <Link to="/marketplace/new" className="btn btn--primary">
+          <PlusIcon size={16} />
           Create a listing
         </Link>
       </header>

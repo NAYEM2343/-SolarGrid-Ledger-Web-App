@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { checkDatabaseConnection } from './config/db.js';
 import { createDemoIdentity } from './middleware/demoIdentity.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createDefaultReportingRouter } from './modules/analytics/reporting/index.js';
@@ -22,13 +23,15 @@ import { createZonesService } from './modules/zones/zones.service.js';
 import { createMockMarketplaceRepository } from './repositories/mock/mockMarketplaceRepository.js';
 import { createMockTradeStore } from './repositories/mock/mockTradeStore.js';
 import { DEMO_IDENTITY_HEADER } from './shared/constants.js';
-import { sendSuccess } from './shared/httpResponse.js';
+import { errorBody, sendSuccess } from './shared/httpResponse.js';
 
 // Builds the Express app. Everything it needs is passed in, so tests can
-// supply their own repository, config, clock and logger.
+// supply their own repository, config, clock, db pool and logger.
 export function createApp({
   repository,
   marketplaceRepository,
+  tradeService: suppliedTradeService = null,
+  dbPool = null,
   config,
   clock = () => new Date(),
   logger = console,
@@ -49,9 +52,35 @@ export function createApp({
   if (config.nodeEnv !== 'test') app.use(morgan('dev'));
   app.use(express.json({ limit: '10kb' }));
 
+  // Liveness: confirms the Express process is running.
   app.get('/health', (req, res) => {
     sendSuccess(res, {
       data: { status: 'ok' },
+      meta: { dataSource: repository.dataSource, isDemoData: repository.isDemoData },
+    });
+  });
+
+  // Readiness: distinguishes application health from database connectivity.
+  app.get('/health/ready', async (req, res) => {
+    if (repository.dataSource === 'mock') {
+      return sendSuccess(res, {
+        data: { status: 'ready', database: 'mock' },
+        meta: { dataSource: repository.dataSource, isDemoData: repository.isDemoData },
+      });
+    }
+    if (!dbPool) {
+      return res
+        .status(503)
+        .json(errorBody('DB_UNAVAILABLE', 'Database pool is not configured.'));
+    }
+    const check = await checkDatabaseConnection(dbPool);
+    if (!check.ok) {
+      return res
+        .status(503)
+        .json(errorBody(check.code ?? 'DB_UNAVAILABLE', check.message));
+    }
+    return sendSuccess(res, {
+      data: { status: 'ready', database: 'connected', timeZone: check.timeZone },
       meta: { dataSource: repository.dataSource, isDemoData: repository.isDemoData },
     });
   });
@@ -70,18 +99,24 @@ export function createApp({
   const participantsController = createParticipantsController(
     createParticipantsService({ energyRepository: repository, marketplaceRepository: marketRepo, clock }),
   );
-  const tradeStore = createMockTradeStore({
-    listingPort: {
-      runExclusive: marketRepo.runExclusive,
-      read: marketRepo.readRaw,
-      write: marketRepo.writeRaw,
-    },
-  });
-  const tradeService = createTradeService({
-    store: tradeStore,
-    participants: { get: (id) => repository.getParticipantSync(id) },
-    clock,
-  });
+
+  // Use the supplied MySQL trade service when running in mysql mode; otherwise use mock store.
+  let tradeStore = null;
+  let tradeService = suppliedTradeService;
+  if (!tradeService) {
+    tradeStore = createMockTradeStore({
+      listingPort: {
+        runExclusive: marketRepo.runExclusive,
+        read: marketRepo.readRaw,
+        write: marketRepo.writeRaw,
+      },
+    });
+    tradeService = createTradeService({
+      store: tradeStore,
+      participants: { get: (id) => repository.getParticipantSync(id) },
+      clock,
+    });
+  }
 
   app.use('/api/zones', createZonesRouter(zonesController));
   app.use('/api/listings', createListingsRouter(listingsController, identity));
@@ -96,6 +131,7 @@ export function createApp({
       repository,
       marketplaceRepository: marketRepo,
       tradeStore,
+      tradeService,
       clock,
     }),
   );

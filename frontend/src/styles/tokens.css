@@ -1,37 +1,76 @@
-/* Design tokens. The repository had no design system yet, so this file is
-   the single source of colour, type, spacing and radius for every feature.
-   Text/background pairs below meet WCAG AA (4.5:1) contrast. */
+/* SolarGrid Ledger Design Tokens
+   Single source of truth for palette, typography, spacing, radii, and elevation.
+   Default theme: deep midnight-navy energy terminal (dark).
+   Optional light theme: [data-theme='light'] for bright classrooms/projectors.
+   All text/surface pairings meet WCAG AA (>= 4.5:1) contrast. */
+
 :root {
-  --color-bg: #f4f7f5;
-  --color-surface: #ffffff;
-  --color-surface-muted: #eaf1ed;
-  --color-border: #b9c8c0;
-  --color-text: #14212b;
-  --color-text-muted: #41515c;
+  color-scheme: dark;
 
-  --color-primary: #0b6b52;
-  --color-primary-hover: #085241;
-  --color-on-primary: #ffffff;
+  /* Core surfaces */
+  --color-bg: #080e1a;
+  --color-shell: #0b1220;
+  --color-surface: #10192b;
+  --color-surface-elevated: #162238;
+  --color-surface-muted: #131e33;
+  --color-surface-hover: #1b2a45;
 
-  --color-positive: #0b6b3a;
-  --color-positive-bg: #e1f4e8;
-  --color-negative: #a3231f;
-  --color-negative-bg: #fdeceb;
-  --color-warning: #7a4a00;
-  --color-warning-bg: #fff1d6;
-  --color-info: #0b4f8a;
-  --color-info-bg: #e4f0fb;
+  /* Borders */
+  --color-border: #22324d;
+  --color-border-strong: #31476b;
 
-  --color-focus: #1d4ed8;
+  /* Text */
+  --color-text: #edf2f7;
+  --color-text-secondary: #c2cedd;
+  --color-text-muted: #8fa2bd;
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Brand & Energy accents */
+  --color-primary: #f5a623;
+  --color-primary-hover: #ffb83d;
+  --color-primary-soft: rgb(245 166 35 / 0.14);
+  --color-primary-border: rgb(245 166 35 / 0.36);
+  --color-on-primary: #0b1220;
 
+  --color-cyan: #22d3ee;
+  --color-cyan-soft: rgb(34 211 238 / 0.12);
+  --color-cyan-border: rgb(34 211 238 / 0.32);
+
+  /* Semantic states */
+  --color-positive: #34d399;
+  --color-positive-bg: rgb(16 185 129 / 0.13);
+  --color-positive-border: rgb(52 211 153 / 0.34);
+
+  --color-negative: #f87171;
+  --color-negative-bg: rgb(239 68 68 / 0.14);
+  --color-negative-border: rgb(248 113 113 / 0.38);
+
+  --color-warning: #fbbf24;
+  --color-warning-bg: rgb(245 158 11 / 0.14);
+  --color-warning-border: rgb(251 191 36 / 0.36);
+
+  --color-info: #38bdf8;
+  --color-info-bg: rgb(56 189 248 / 0.13);
+  --color-info-border: rgb(56 189 248 / 0.34);
+
+  --color-focus: #38bdf8;
+
+  /* Chart series */
+  --color-chart-0: #f5a623; /* Generated / Amber */
+  --color-chart-1: #22d3ee; /* Consumed / Cyan */
+  --color-chart-2: #34d399; /* Surplus / Emerald */
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;
   --text-sm: 0.875rem;
-  --text-md: 1rem;
+  --text-md: 0.9375rem;
   --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
 
+  /* Spacing scale */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -40,9 +79,76 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
+  /* Radii */
   --radius-sm: 0.375rem;
-  --radius-md: 0.75rem;
-  --shadow-sm: 0 1px 2px rgb(20 33 43 / 0.08), 0 1px 3px rgb(20 33 43 / 0.06);
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
 
-  --content-width: 72rem;
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgb(2 6 15 / 0.38), 0 4px 12px rgb(2 6 15 / 0.18);
+  --shadow-md: 0 8px 24px rgb(2 6 15 / 0.44);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 150ms var(--ease-out);
+  --transition-base: 220ms var(--ease-out);
+
+  /* Layout */
+  --sidebar-width: 15.5rem;
+  --topbar-height: 3.75rem;
+  --content-width: 82rem;
+}
+
+/* Optional crisp light theme */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #f1f5f9;
+  --color-shell: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #f8fafc;
+  --color-surface-muted: #f1f5f9;
+  --color-surface-hover: #e8eef5;
+
+  --color-border: #d0dae6;
+  --color-border-strong: #94a3b8;
+
+  --color-text: #0f172a;
+  --color-text-secondary: #334155;
+  --color-text-muted: #475569;
+
+  --color-primary: #b45309;
+  --color-primary-hover: #92400e;
+  --color-primary-soft: rgb(180 83 9 / 0.09);
+  --color-primary-border: rgb(180 83 9 / 0.28);
+  --color-on-primary: #ffffff;
+
+  --color-cyan: #0e7490;
+  --color-cyan-soft: rgb(14 116 144 / 0.09);
+  --color-cyan-border: rgb(14 116 144 / 0.26);
+
+  --color-positive: #047857;
+  --color-positive-bg: #ecfdf5;
+  --color-positive-border: #a7f3d0;
+
+  --color-negative: #b91c1c;
+  --color-negative-bg: #fef2f2;
+  --color-negative-border: #fecaca;
+
+  --color-warning: #92400e;
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+
+  --color-info: #0369a1;
+  --color-info-bg: #f0f9ff;
+  --color-info-border: #bae6fd;
+
+  --color-focus: #0284c7;
+
+  --color-chart-0: #d97706;
+  --color-chart-1: #0891b2;
+  --color-chart-2: #059669;
+
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05), 0 2px 6px rgb(15 23 42 / 0.04);
+  --shadow-md: 0 10px 24px rgb(15 23 42 / 0.12);
 }

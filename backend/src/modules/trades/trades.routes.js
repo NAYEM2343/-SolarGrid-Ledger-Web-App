@@ -12,10 +12,12 @@ const int = (v) => (v === undefined ? undefined : /^\d+$/.test(String(v)) ? Numb
 export function createTradesRouter({ tradeService }) {
   const r = Router();
   r.post('/quote', wrap(async (req, res) => res.json({ quote: await tradeService.quote(req.actor, req.body) })));
-  r.post('/', wrap(async (req, res) => {
+  const handleExecute = wrap(async (req, res) => {
     const { trade, replayed } = await tradeService.execute(req.actor, req.body, req.get('idempotency-key'));
     res.set('Idempotency-Replayed', String(replayed)).status(replayed ? 200 : 201).json({ trade, replayed });
-  }));
+  });
+  r.post('/', handleExecute);
+  r.post('/execute', handleExecute);
   r.get('/', wrap(async (req, res) =>
     res.json(await tradeService.listTrades(req.actor, { role: req.query.role, limit: int(req.query.limit), offset: int(req.query.offset) }))));
   r.get('/:tradeId', wrap(async (req, res) => res.json({ trade: await tradeService.getTrade(req.actor, req.params.tradeId) })));

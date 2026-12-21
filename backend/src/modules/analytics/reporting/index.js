@@ -17,6 +17,7 @@ export function createDefaultReportingRouter({
   repository,
   marketplaceRepository,
   tradeStore,
+  tradeService,
   clock = () => new Date(),
 } = {}) {
   const energyRepository = repository ?? createMockEnergyRepository();
@@ -24,17 +25,20 @@ export function createDefaultReportingRouter({
     marketplaceRepository ?? createMockMarketplaceRepository({ energyRepository, now: clock() });
   const store =
     tradeStore ??
-    createMockTradeStore({
-      listingPort: {
-        runExclusive: marketRepo.runExclusive,
-        read: marketRepo.readRaw,
-        write: marketRepo.writeRaw,
-      },
-    });
+    (tradeService
+      ? null
+      : createMockTradeStore({
+          listingPort: {
+            runExclusive: marketRepo.runExclusive,
+            read: marketRepo.readRaw,
+            write: marketRepo.writeRaw,
+          },
+        }));
   const source = createReportingSourceFromRepositories({
     energyRepository,
     marketplaceRepository: marketRepo,
     tradeStore: store,
+    tradeService,
     clock,
   });
   const service = createReportingService({ source, now: clock });

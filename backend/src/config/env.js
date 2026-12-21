@@ -20,10 +20,42 @@ export function loadConfig(env = process.env) {
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+  const dbPort = Number.parseInt(env.DB_PORT ?? '3306', 10);
+  if (!Number.isInteger(dbPort) || dbPort < 1 || dbPort > 65535) {
+    throw new Error(`Invalid DB_PORT "${env.DB_PORT}". Use a number from 1 to 65535.`);
+  }
+
+  const poolSize = Number.parseInt(env.DB_POOL_SIZE ?? '10', 10);
+  if (!Number.isInteger(poolSize) || poolSize < 1 || poolSize > 100) {
+    throw new Error(`Invalid DB_POOL_SIZE "${env.DB_POOL_SIZE}". Use a number from 1 to 100.`);
+  }
+
+  const db = {
+    host: env.DB_HOST ?? '127.0.0.1',
+    port: dbPort,
+    user: env.DB_USER ?? '',
+    password: env.DB_PASSWORD ?? '',
+    database: env.DB_NAME ?? 'solargrid_ledger',
+    poolSize,
+  };
+
+  if (dataSource === 'mysql') {
+    const missing = [];
+    if (!db.host) missing.push('DB_HOST');
+    if (!db.user) missing.push('DB_USER');
+    if (!db.database) missing.push('DB_NAME');
+    if (missing.length > 0) {
+      throw new Error(
+        `DATA_SOURCE=mysql requires the following environment variables: ${missing.join(', ')}.`,
+      );
+    }
+  }
+
   return {
     port,
     nodeEnv: env.NODE_ENV ?? 'development',
     corsOrigin,
     dataSource,
+    db,
   };
 }

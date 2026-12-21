@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   fetchActivity, fetchEnergy, fetchParticipantSummary, fetchTrades, fetchZoneComparison,
 } from '../../../services/analyticsReportingApi.js';
@@ -18,6 +18,10 @@ const noData = 'No data in this period. Try a wider date range or a different zo
 export default function ReportingAnalyticsPage() {
   const [filters, setFilters] = useState(() => ({ ...defaultRange(30), groupBy: 'day', zoneId: '' }));
   const range = { from: filters.from, to: filters.to };
+
+  useEffect(() => {
+    document.title = 'Reports & analytics | SolarGrid Ledger';
+  }, []);
 
   const energy = useAnalyticsReport(fetchEnergy, filters);
   const trades = useAnalyticsReport(fetchTrades, filters);

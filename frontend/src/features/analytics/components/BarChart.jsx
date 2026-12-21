@@ -11,7 +11,7 @@ function niceCeil(v) {
 /** Grouped bar chart in plain SVG. `series`: [{ key, label }]. Always pair with a table view. */
 export default function BarChart({ rows, labelKey, series, unit, summary, formatX = (v) => String(v), height = 260 }) {
   const uid = useId();
-  const m = { top: 12, right: 12, bottom: 56, left: 60 };
+  const m = { top: 12, right: 16, bottom: 60, left: 82 };
   const barW = 12;
   const gap = 3;
   const groupW = series.length * barW + (series.length - 1) * gap + 10;

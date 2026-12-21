@@ -1,5 +1,4 @@
-/* Dashboard feature layout. Colours, spacing and type come from tokens.css;
-   shared pieces (cards, stats, tables, states) live in components.css. */
+/* Dashboard & microgrid monitoring layout. */
 
 .dashboard {
   display: flex;
@@ -9,13 +8,17 @@
 
 .dashboard__header {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .dashboard__lead {
-  max-width: 60ch;
+  max-width: 65ch;
+  margin-top: var(--space-1);
   color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .dashboard__results {
@@ -31,10 +34,15 @@
 }
 
 .dashboard__period {
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 
-/* ---- Filters ---- */
+.dashboard__period strong {
+  color: var(--color-text-secondary);
+}
+
+/* ---- Filters bar ---- */
 .filters {
   display: flex;
   flex-direction: column;
@@ -49,22 +57,24 @@
 }
 
 .filters__hint {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
 
 .filters__error {
   padding: var(--space-2) var(--space-3);
-  border-left: 4px solid var(--color-negative);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-negative-border);
   background: var(--color-negative-bg);
   color: var(--color-negative);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
-/* ---- Zone cards ---- */
+/* ---- Zone grid ---- */
 .zone-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -76,6 +86,12 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.zone-card:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-elevated);
 }
 
 .zone-card__header {
@@ -86,23 +102,39 @@
   gap: var(--space-2);
 }
 
+.zone-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.zone-card__icon {
+  color: var(--color-cyan);
+  flex: none;
+}
+
 .zone-card__location {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
 
 .zone-card__metrics {
   display: grid;
-  gap: var(--space-2);
+  gap: 0;
   margin: 0;
 }
 
 .zone-card__metrics > div {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: var(--space-3);
-  padding-top: var(--space-2);
+  padding: 0.45rem 0;
   border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
 }
 
 .zone-card__metrics dt {
@@ -114,26 +146,45 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  color: var(--color-text);
 }
 
 .zone-card__word {
-  font-weight: 400;
+  font-weight: 500;
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
 
-/* ---- Readings table extras ---- */
-.table-sub {
-  color: var(--color-text-muted);
-  text-transform: capitalize;
+.zone-card__ratio {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--color-shell);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  display: flex;
 }
 
-.table-note {
-  font-size: var(--text-sm);
+.zone-card__ratio-gen {
+  height: 100%;
+  background: var(--color-primary);
+  transition: width var(--transition-base);
+}
+
+.zone-card__ratio-con {
+  height: 100%;
+  background: var(--color-cyan);
+  transition: width var(--transition-base);
+}
+
+.zone-card__ratio-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
 
-@media (min-width: 48rem) {
-  .app-main {
-    padding-top: var(--space-6);
+@media (max-width: 40rem) {
+  .zone-grid {
+    grid-template-columns: 1fr;
   }
 }
