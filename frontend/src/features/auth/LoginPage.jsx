@@ -176,7 +176,9 @@ export default function LoginPage() {
   const [roleFilter, setRoleFilter] = useState('all');
   const [accounts, setAccounts] = useState({ users: [], admins: [] });
   const [loading, setLoading] = useState(true);
-  const [email, setEmail] = useState('');
+  const [loginMethod, setLoginMethod] = useState('email');
+  const [identifier, setIdentifier] = useState('');
+  const [accessCode, setAccessCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -235,8 +237,24 @@ export default function LoginPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!email.trim()) return setErr('Enter your account email address.');
-    return signIn({ email: email.trim() });
+    const rawId = identifier.trim();
+    const rawCode = accessCode.trim().toUpperCase();
+
+    if (loginMethod === 'email') {
+      if (!rawId) return setErr('Enter your email or Gmail address.');
+    } else if (!/^[1-9]\d*$/.test(rawId)) {
+      return setErr('Enter a valid numeric User ID (e.g. 1).');
+    }
+
+    if (!rawCode) {
+      return setErr('Enter your unique access code (e.g. SG-XXXXXX).');
+    }
+
+    return signIn(
+      loginMethod === 'email'
+        ? { email: rawId, accessCode: rawCode }
+        : { participantId: Number(rawId), accessCode: rawCode },
+    );
   };
 
   const isAdmin = tab === 'admin';
@@ -320,17 +338,59 @@ export default function LoginPage() {
               ]}
             />
 
-            <form className="auth-form" onSubmit={handleSubmit}>
+            <form className="auth-form" onSubmit={handleSubmit} noValidate>
+              <div className="login-method-toggle" role="group" aria-label="Sign-in identifier type">
+                {[
+                  ['email', 'Email / Gmail'],
+                  ['id', 'User ID'],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`role-chip ${loginMethod === value ? 'active' : ''}`}
+                    aria-pressed={loginMethod === value}
+                    onClick={() => {
+                      setLoginMethod(value);
+                      setIdentifier('');
+                      setErr('');
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               <label className="auth-label">
-                <span>{isAdmin ? 'Operator email address' : 'Resident email address'}</span>
+                <span>
+                  {loginMethod === 'email'
+                    ? (isAdmin ? 'Operator email / Gmail' : 'Resident email / Gmail')
+                    : (isAdmin ? 'Operator User ID' : 'Resident User ID')}
+                </span>
                 <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  type={loginMethod === 'email' ? 'email' : 'text'}
+                  inputMode={loginMethod === 'id' ? 'numeric' : undefined}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
                   placeholder={
-                    isAdmin ? 'kamal.sarker@example.test' : 'amina.rahman@example.test'
+                    loginMethod === 'email'
+                      ? (isAdmin ? 'kamal.sarker@example.test' : 'amina.rahman@example.test')
+                      : (isAdmin ? 'e.g. 10' : 'e.g. 1')
                   }
-                  autoComplete="email"
+                  autoComplete={loginMethod === 'email' ? 'email' : 'username'}
+                  required
+                />
+              </label>
+
+              <label className="auth-label">
+                <span>Unique access code</span>
+                <input
+                  type="text"
+                  className="mono"
+                  value={accessCode}
+                  onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. SG-XXXXXX"
+                  autoComplete="off"
+                  spellCheck={false}
                   required
                 />
               </label>
@@ -350,7 +410,7 @@ export default function LoginPage() {
                 {!busy && <ArrowRightIcon size={15} />}
               </button>
               <span className="field-hint">
-                Course-demo identity mode (no password). Accounts route to their assigned portal automatically.
+                Course-demo access mode: enter your Email / Gmail or User ID plus your unique access code (not production password auth).
               </span>
             </form>
 
@@ -410,7 +470,7 @@ export default function LoginPage() {
                             type="button"
                             role="listitem"
                             disabled={busy || inactive}
-                            onClick={() => signIn({ participantId: acc.id })}
+                            onClick={() => signIn({ participantId: acc.id, accessCode: acc.accessCode })}
                             className={`demo-row ${inactive ? 'is-inactive' : ''}`}
                           >
                             <span
@@ -421,7 +481,9 @@ export default function LoginPage() {
                             </span>
                             <span className="demo-row__main">
                               <strong>{acc.fullName}</strong>
-                              <small>{zLabel}</small>
+                              <small className="mono">
+                                #{acc.id}{acc.accessCode ? ` · ${acc.accessCode}` : ''} · {zLabel}
+                              </small>
                             </span>
                             <span className={`demo-role-pill ${isProsumer ? 'is-prosumer' : 'is-consumer'}`}>
                               {inactive ? 'Suspended' : acc.role}
@@ -459,7 +521,7 @@ export default function LoginPage() {
                           key={acc.id}
                           type="button"
                           disabled={busy || inactive}
-                          onClick={() => signIn({ participantId: acc.id })}
+                          onClick={() => signIn({ participantId: acc.id, accessCode: acc.accessCode })}
                           className={`operator-card ${inactive ? 'is-inactive' : ''}`}
                         >
                           <div className="operator-card__top">
@@ -478,6 +540,9 @@ export default function LoginPage() {
                             <span className="demo-row__main">
                               <strong>{acc.fullName}</strong>
                               <small className="mono">{acc.email}</small>
+                              <small className="mono">
+                                ID #{acc.id}{acc.accessCode ? ` · ${acc.accessCode}` : ''}
+                              </small>
                             </span>
                           </div>
                           <span className="operator-card__zone">{zLabel}</span>

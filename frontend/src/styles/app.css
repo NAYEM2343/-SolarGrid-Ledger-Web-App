@@ -382,6 +382,9 @@ p { max-width: 72ch; }
 
 label { display: grid; gap: 0.32rem; font-size: 0.8rem; font-weight: 500; color: var(--text-soft); }
 .field-hint { font-size: 0.72rem; color: var(--muted); font-weight: 400; }
+.field-error { font-size: 0.76rem; color: var(--rose-text); font-weight: 500; }
+.field-group { display: grid; gap: 0.32rem; }
+.modal-form { display: grid; gap: 0.85rem; }
 
 input, select, textarea {
   font: 500 0.88rem/1.35 var(--font);
@@ -649,6 +652,13 @@ th.num, td.num { text-align: right; }
 .modal-detail-row dt { color: var(--muted); }
 .modal-detail-row dd { margin: 0; font-weight: 600; color: var(--text); text-align: right; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.55rem; flex-wrap: wrap; }
+.cred-code-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.75rem 0.9rem; border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--emerald) 45%, transparent);
+  background: color-mix(in srgb, var(--emerald) 10%, transparent);
+}
+.cred-code-val { display: block; font-size: 1.35rem; letter-spacing: 0.06em; color: var(--text); }
 
 /* Quick Links (Admin Overview) */
 .quick-links-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.95rem; }
@@ -834,6 +844,7 @@ th.num, td.num { text-align: right; }
 
 .demo-panel { display: grid; gap: 0.65rem; }
 .role-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.login-method-toggle { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .role-chip {
   padding: 0.32rem 0.7rem; min-height: 32px; border-radius: 4px;
   border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 3%, transparent);

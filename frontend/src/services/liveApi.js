@@ -114,6 +114,8 @@ export const api = {
   updateZoneStatus: (id, gridStatus, actorId) =>
     request(`/api/zones/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { gridStatus }, actorId }),
   participants: (query) => request('/api/participants', { query }),
+  createParticipant: (body, actorId) =>
+    request('/api/participants', { method: 'POST', body, actorId }),
   updateParticipantStatus: (id, isActive, actorId) =>
     request(`/api/participants/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { isActive }, actorId }),
   capacity: (id) => request(`/api/participants/${encodeURIComponent(id)}/listing-capacity`),

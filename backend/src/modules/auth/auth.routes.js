@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { AppError, UnauthorizedError, ValidationError } from '../../shared/errors.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
+import { generateAccessCode, verifyAccessCode } from './accessCode.js';
 
 const formatAccount = (p) => ({
   id: p.id,
@@ -11,12 +12,13 @@ const formatAccount = (p) => ({
   zoneId: p.zoneId,
   walletBalance: p.walletBalance !== undefined ? Number(p.walletBalance) : 0,
   isActive: p.isActive !== undefined ? Boolean(p.isActive) : true,
+  accessCode: generateAccessCode(p),
 });
 
 /**
  * Mounted at /api/auth.
- *   GET  /accounts   demo participants grouped into { users, admins }
- *   POST /login      portal sign-in by { email } or { participantId }
+ *   GET  /accounts   demo participants grouped into { users, admins } (includes deterministic demo accessCode)
+ *   POST /login      portal sign-in by ({ email } or { participantId }) + required { accessCode }
  */
 export function createAuthRouter({ energyRepository }) {
   const router = Router();
@@ -49,23 +51,29 @@ export function createAuthRouter({ energyRepository }) {
 
       const hasEmail = body.email !== undefined && body.email !== null && String(body.email).trim() !== '';
       const hasId = body.participantId !== undefined && body.participantId !== null && String(body.participantId).trim() !== '';
+      const rawCode = body.accessCode !== undefined && body.accessCode !== null ? String(body.accessCode).trim() : '';
 
+      const errors = [];
       if (!hasEmail && !hasId) {
-        throw new ValidationError([
-          { field: 'email', message: 'Provide either email or participantId to sign in.' },
-        ]);
+        errors.push({ field: 'email', message: 'Provide either an email / Gmail address or a User ID to sign in.' });
       }
+      if (!rawCode) {
+        errors.push({ field: 'accessCode', message: 'Enter your unique access code.' });
+      }
+      if (!hasEmail && hasId) {
+        const rawId = String(body.participantId).trim();
+        if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId))) {
+          errors.push({ field: 'participantId', message: 'User ID must be a positive whole number.' });
+        }
+      }
+      if (errors.length > 0) throw new ValidationError(errors);
 
       let participant = null;
       if (hasEmail) {
         const email = String(body.email).trim().toLowerCase();
         participant = await energyRepository.getParticipantByEmail(email);
       } else {
-        const rawId = String(body.participantId).trim();
-        if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId))) {
-          throw new ValidationError([{ field: 'participantId', message: 'Must be a positive whole number.' }]);
-        }
-        participant = await energyRepository.getParticipantById(Number(rawId));
+        participant = await energyRepository.getParticipantById(Number(String(body.participantId).trim()));
       }
 
       if (!participant) {
@@ -74,6 +82,10 @@ export function createAuthRouter({ energyRepository }) {
 
       if (participant.isActive === false || participant.isActive === 0) {
         throw new AppError(403, 'ACCOUNT_INACTIVE', 'This account has been deactivated by an operator.');
+      }
+
+      if (!verifyAccessCode(participant, rawCode)) {
+        throw new UnauthorizedError('INVALID_ACCESS_CODE', 'The access code does not match this account.');
       }
 
       const portal = participant.role === 'operator' ? 'admin' : 'user';

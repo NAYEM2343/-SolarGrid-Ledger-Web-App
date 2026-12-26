@@ -1,4 +1,5 @@
 import { subtractKwh } from '../../shared/energy.js';
+import { AppError, NotFoundError } from '../../shared/errors.js';
 
 const toIsoUtc = (value) => {
   if (value === null || value === undefined) return null;
@@ -139,6 +140,35 @@ export function createMysqlEnergyRepository(pool) {
       );
       if ((result?.affectedRows ?? 0) === 0) return null;
       return this.getParticipantById(id);
+    },
+
+    async createParticipant({ name, email, role, zoneId }) {
+      const normalizedEmail = String(email ?? '').trim().toLowerCase();
+      try {
+        // Relies on schema defaults: opening_balance = 0.00, wallet_balance = 0.00,
+        // is_active = 1, created_at = CURRENT_TIMESTAMP(3) (UTC).
+        const [result] = await pool.query(
+          `INSERT INTO participants (zone_id, full_name, email, role)
+           VALUES (?, ?, ?, ?)`,
+          [zoneId, name, normalizedEmail, role],
+        );
+        return this.getParticipantById(result.insertId);
+      } catch (err) {
+        if (err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062) {
+          throw new AppError(
+            409,
+            'EMAIL_ALREADY_EXISTS',
+            'A participant with this email already exists.',
+            [{ field: 'email', message: 'An account with this email already exists.' }],
+          );
+        }
+        if (err?.code === 'ER_NO_REFERENCED_ROW_2' || err?.errno === 1452) {
+          throw new NotFoundError(`Zone ${zoneId} was not found.`, [
+            { field: 'zoneId', message: `Zone ${zoneId} was not found.` },
+          ]);
+        }
+        throw err;
+      }
     },
 
     async listParticipants({ role, zoneId, q } = {}) {

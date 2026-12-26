@@ -1,12 +1,16 @@
 import { sendSuccess } from '../../shared/httpResponse.js';
 import { ValidationError } from '../../shared/errors.js';
 import { parseIdParam } from '../../shared/validation.js';
-import { parseParticipantsQuery } from './participants.validation.js';
+import { parseCreateParticipantBody, parseParticipantsQuery } from './participants.validation.js';
 
 export function createParticipantsController(service) {
   return {
     async list(req, res) {
       sendSuccess(res, await service.list(parseParticipantsQuery(req.query)));
+    },
+    async create(req, res) {
+      const payload = parseCreateParticipantBody(req.body);
+      sendSuccess(res, await service.createParticipant(payload), 201);
     },
     async listingCapacity(req, res) {
       const { value, error } = parseIdParam(req.params.id);

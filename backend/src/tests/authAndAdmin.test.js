@@ -46,26 +46,45 @@ describe('Auth portal endpoints (/api/auth)', () => {
     expect(res.body.data.users.every((u) => u.role !== 'operator')).toBe(true);
   });
 
-  it('POST /api/auth/login supports email and participantId and returns portal role', async () => {
+  it('POST /api/auth/login supports email and participantId with required unique accessCode', async () => {
     const { app } = makeApp();
+    const accountsRes = await request(app).get('/api/auth/accounts');
+    const amina = accountsRes.body.data.users.find((u) => u.id === 1);
+    const kamal = accountsRes.body.data.admins.find((u) => u.id === 10);
+    const codes = [...accountsRes.body.data.users, ...accountsRes.body.data.admins].map((a) => a.accessCode);
+    expect(amina.accessCode).toMatch(/^SG-[A-Z2-9]{6}$/);
+    expect(new Set(codes).size).toBe(codes.length);
 
     const userRes = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'AMINA.RAHMAN@EXAMPLE.TEST' });
+      .send({ email: 'AMINA.RAHMAN@EXAMPLE.TEST', accessCode: amina.accessCode.toLowerCase() });
     expect(userRes.status).toBe(200);
     expect(userRes.body.data.portal).toBe('user');
     expect(userRes.body.data.participant.id).toBe(1);
+    expect(userRes.body.data.participant.accessCode).toBe(amina.accessCode);
 
     const adminRes = await request(app)
       .post('/api/auth/login')
-      .send({ participantId: 10 });
+      .send({ participantId: 10, accessCode: kamal.accessCode });
     expect(adminRes.status).toBe(200);
     expect(adminRes.body.data.portal).toBe('admin');
     expect(adminRes.body.data.participant.role).toBe('operator');
 
+    const missingCodeRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'amina.rahman@example.test' });
+    expect(missingCodeRes.status).toBe(400);
+    expect(missingCodeRes.body.error.details.some((d) => d.field === 'accessCode')).toBe(true);
+
+    const wrongCodeRes = await request(app)
+      .post('/api/auth/login')
+      .send({ participantId: 1, accessCode: 'SG-ZZZZZZ' });
+    expect(wrongCodeRes.status).toBe(401);
+    expect(wrongCodeRes.body.error.code).toBe('INVALID_ACCESS_CODE');
+
     const badRes = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'nobody@example.test' });
+      .send({ email: 'nobody@example.test', accessCode: 'SG-ZZZZZZ' });
     expect(badRes.status).toBe(401);
     expect(badRes.body.error.code).toBe('INVALID_CREDENTIALS');
 
@@ -75,6 +94,8 @@ describe('Auth portal endpoints (/api/auth)', () => {
 
   it('rejects inactive accounts with 403 ACCOUNT_INACTIVE on login and protected API routes', async () => {
     const { app } = makeApp();
+    const accountsRes = await request(app).get('/api/auth/accounts');
+    const selina = accountsRes.body.data.users.find((u) => u.id === 3);
 
     const deactivate = await request(app)
       .patch('/api/participants/3/status')
@@ -85,7 +106,7 @@ describe('Auth portal endpoints (/api/auth)', () => {
 
     const loginRes = await request(app)
       .post('/api/auth/login')
-      .send({ participantId: 3 });
+      .send({ participantId: 3, accessCode: selina.accessCode });
     expect(loginRes.status).toBe(403);
     expect(loginRes.body.error.code).toBe('ACCOUNT_INACTIVE');
 

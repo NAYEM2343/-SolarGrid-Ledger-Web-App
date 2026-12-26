@@ -24,13 +24,14 @@ Trade execution sets `Idempotency-Replayed: true|false` (exposed via CORS).
 | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Public | Process liveness (`status: "ok"`, `dataSource`, `isDemoData`). |
 | `GET` | `/health/ready` | Public | Readiness check (`200` mock or MySQL connected; `503` if MySQL unreachable). |
-| `GET` | `/api/auth/accounts` | Public | Demo accounts grouped into `{ users, admins }` (includes fictional email, `walletBalance`, `isActive`). |
-| `POST` | `/api/auth/login` | Public | Sign in by `{ email }` OR `{ participantId }`; returns `{ participant, portal }`; `403 ACCOUNT_INACTIVE` if suspended. |
+| `GET` | `/api/auth/accounts` | Public | Demo accounts grouped into `{ users, admins }` (includes fictional email, `walletBalance`, `isActive`, and deterministic `accessCode` `SG-XXXXXX`). |
+| `POST` | `/api/auth/login` | Public | Sign in by (`{ email }` OR `{ participantId }`) + required `{ accessCode }` (case-insensitive `SG-XXXXXX` derived without DB schema changes); returns `{ participant, portal }`; `400` if code/identifier missing, `401 INVALID_ACCESS_CODE` if mismatched, `403 ACCOUNT_INACTIVE` if suspended. |
 | `GET` | `/api/admin/overview` | Required (`operator`) | Platform KPI snapshot (`pendingVerifications`, `totalZones`, `onlineZones`, `totalParticipants`, `activeParticipants`, `openListings`, `completedTrades`, `reversedTrades`, `totalVerifiedSurplusKwh`, plus `activeSmartMeters`, `openMaintenanceLogs`, `openDisputes`, `issuedCertificates`). |
 | `GET` | `/api/zones` | Public | List microgrid zones. |
 | `GET` | `/api/zones/summary` | Public | Subquery-first per-zone energy summary (`zoneId`, `from`, `to`, `status`). |
 | `PATCH` | `/api/zones/:id/status` | Required (`operator`) | Update zone `gridStatus` (`online` \| `degraded` \| `offline`). **Deferred DB note:** requires `UPDATE` grant on `microgrid_zones` in MySQL mode. |
 | `GET` | `/api/participants` | Public | List participants (`role`, `zoneId`, `q`, `page`, `limit`). Omits email. |
+| `POST` | `/api/participants` | Required (`operator`) | Create active resident (`{ name, email, role: "prosumer" \| "consumer", zoneId }`). Rejects `operator`, client-supplied balances (`walletBalance`/`openingBalance`), `isActive`, or unknown fields (`400`); duplicate email case-insensitively (`409 EMAIL_ALREADY_EXISTS`); unknown zone (`404`). Server assigns `openingBalance = 0.00`, `walletBalance = 0.00`, `isActive = true` via schema defaults and returns deterministic `accessCode` (`SG-XXXXXX`). **Deferred DB note:** requires `INSERT` grant on `participants` in MySQL mode. |
 | `GET` | `/api/participants/:id/listing-capacity` | Public | Verified surplus, committed kWh, and available listable kWh. |
 | `PATCH` | `/api/participants/:id/status` | Required (`operator`) | Activate/suspend non-operator participant (`isActive: bool \| 0 \| 1`). Cannot suspend self or operators. |
 | `GET` | `/api/readings` | Public | Paginated meter readings (`zoneId`, `participantId`, `from`, `to`, `status`, `page`, `limit`). |
@@ -77,4 +78,4 @@ Trade execution sets `Idempotency-Replayed: true|false` (exposed via CORS).
 ## Deferred Database Parity Items (Groupmate)
 - `mysqlTradeRepository.js`: exclude reversed trades from `listLedger()` summary totals and add `buyerBalance`, `projectedBalance`, and `remainingAfterKwh` to `quote()`.
 - `database/programmable/02_functions_and_procedures.sql`: validate `is_active = 1` inside `sp_execute_trade`.
-- `database/docker-init/00_init.sh` & `05_coursework_privileges.sql`: grant `UPDATE` on `microgrid_zones` to `solargrid_app`.
+- `database/docker-init/00_init.sh` & `05_coursework_privileges.sql`: grant `UPDATE` on `microgrid_zones` and `INSERT` on `participants` (needed for `POST /api/participants`) to `solargrid_app`.

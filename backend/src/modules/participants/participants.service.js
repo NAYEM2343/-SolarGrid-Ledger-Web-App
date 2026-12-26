@@ -1,5 +1,6 @@
 import { LISTING_SELLER_ROLES } from '../../shared/constants.js';
-import { NotFoundError, ValidationError } from '../../shared/errors.js';
+import { AppError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { generateAccessCode } from '../auth/accessCode.js';
 
 export function createParticipantsService({
   energyRepository,
@@ -67,6 +68,50 @@ export function createParticipantsService({
           canCreateListing: isSeller && capacity.availableKwh > 0,
         },
         meta: { unit: 'kWh', ...sourceMeta() },
+      };
+    },
+
+    async createParticipant(input) {
+      const zone = await energyRepository.getZoneById(input.zoneId);
+      if (!zone) {
+        throw new NotFoundError(`Zone ${input.zoneId} was not found.`, [
+          { field: 'zoneId', message: `Zone ${input.zoneId} was not found.` },
+        ]);
+      }
+
+      const existing = await energyRepository.getParticipantByEmail(input.email);
+      if (existing) {
+        throw new AppError(
+          409,
+          'EMAIL_ALREADY_EXISTS',
+          'A participant with this email already exists.',
+          [{ field: 'email', message: 'An account with this email already exists.' }],
+        );
+      }
+
+      const created = await energyRepository.createParticipant({
+        name: input.name,
+        email: input.email,
+        role: input.role,
+        zoneId: input.zoneId,
+        createdAt: clock().toISOString(),
+      });
+
+      return {
+        data: {
+          id: created.id,
+          name: created.name,
+          email: created.email ?? input.email,
+          role: created.role,
+          zoneId: created.zoneId,
+          zone: { id: zone.id, name: zone.name },
+          openingBalance: Number(created.openingBalance ?? 0),
+          walletBalance: Number(created.walletBalance ?? 0),
+          isActive: Boolean(created.isActive),
+          accessCode: generateAccessCode({ id: created.id, email: created.email ?? input.email }),
+          createdAt: created.createdAt ?? null,
+        },
+        meta: sourceMeta(),
       };
     },
 

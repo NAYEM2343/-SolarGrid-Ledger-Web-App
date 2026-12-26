@@ -1,5 +1,6 @@
 import { buildSeedData } from './seedData.js';
 import { fromMilliKwh, subtractKwh, toMilliKwh } from '../../shared/energy.js';
+import { AppError, NotFoundError } from '../../shared/errors.js';
 
 /**
  * In-memory energy repository used during the mock-data phase.
@@ -39,6 +40,7 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
 
   const zoneById = new Map(zones.map((zone) => [zone.id, zone]));
   const participantById = new Map(participants.map((participant) => [participant.id, participant]));
+  let nextParticipantId = participants.reduce((max, participant) => Math.max(max, participant.id), 0) + 1;
   let nextReadingId = readings.reduce((max, reading) => Math.max(max, reading.id), 0) + 1;
 
   // Zone is derived through the participant (many readings -> one participant
@@ -117,6 +119,41 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
       const participant = participantById.get(id);
       if (!participant) return null;
       participant.isActive = Boolean(isActive);
+      return { ...participant };
+    },
+
+    async createParticipant({ name, email, role, zoneId, createdAt }) {
+      if (!zoneById.has(zoneId)) {
+        throw new NotFoundError(`Zone ${zoneId} was not found.`, [
+          { field: 'zoneId', message: `Zone ${zoneId} was not found.` },
+        ]);
+      }
+      const normalizedEmail = String(email ?? '').trim().toLowerCase();
+      const duplicate = participants.some(
+        (p) => typeof p.email === 'string' && p.email.trim().toLowerCase() === normalizedEmail,
+      );
+      if (duplicate) {
+        throw new AppError(
+          409,
+          'EMAIL_ALREADY_EXISTS',
+          'A participant with this email already exists.',
+          [{ field: 'email', message: 'An account with this email already exists.' }],
+        );
+      }
+      const participant = {
+        id: nextParticipantId,
+        zoneId,
+        name,
+        email: normalizedEmail,
+        role,
+        openingBalance: 0,
+        walletBalance: 0,
+        isActive: true,
+        createdAt: createdAt ?? new Date().toISOString(),
+      };
+      nextParticipantId += 1;
+      participants.push(participant);
+      participantById.set(participant.id, participant);
       return { ...participant };
     },
 
