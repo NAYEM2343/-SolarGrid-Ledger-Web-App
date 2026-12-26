@@ -26,9 +26,11 @@ pnpm-debug.log*
 coverage/
 .vitest/
 
-# Editor & OS files
+# Editor, temporary & OS files
 .DS_Store
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.cph/
+*.patch

@@ -117,3 +117,27 @@ erDiagram
   - `energy_ledger.zone_id` and `energy_ledger.unit_price` capture the **seller's zone and listing price at trade execution time**, so later participant moves or listing edits never rewrite immutable financial history.
   - `energy_ledger.total_amount` is guarded by `CHECK (total_amount = ROUND(quantity_kwh * unit_price, 2))`.
   - `participants.wallet_balance` is a cached operational balance updated atomically inside `sp_execute_trade` and reconciled against `opening_balance + ledger delta` by invariant `I1` in `01_verify_schema_and_seed.sql`.
+
+---
+
+## Planned 6 Expanded Domain Tables Blueprint (Pending MySQL 8.4 Group Integration)
+
+> **Status:** Active in **`DATA_SOURCE=mock`** today (`backend/src/repositories/mock/mockOperationsRepository.js`). **NOT yet created in `database/tables/01_create_tables.sql`** — see [`docs/DATABASE_10_TABLE_CONTRACT.md`](DATABASE_10_TABLE_CONTRACT.md) (Phase 6 B) for full MySQL 8.4 column types, `CHECK` constraints, append-only triggers, and repository interfaces. Together with the 4 core domain tables above (excluding the shared login table `participants`), these complete the **1 + 10 table architecture**.
+
+```mermaid
+erDiagram
+    participants ||--o| smart_meters : "assigned (participant_id UK)"
+    smart_meters |o--o{ meter_readings : "planned meter_id FK"
+    microgrid_zones ||--o{ tariff_plans : "prices (zone_id)"
+    microgrid_zones ||--o{ grid_maintenance_logs : "logs (zone_id)"
+    smart_meters |o--o{ grid_maintenance_logs : "fault ref (meter_id)"
+    participants ||--o{ grid_maintenance_logs : "logged_by (operator)"
+    participants ||--o{ wallet_transactions : "statement (participant_id)"
+    energy_ledger |o--o{ wallet_transactions : "settles (ledger_id)"
+    energy_ledger ||--o{ trade_disputes : "disputes (ledger_id)"
+    energy_ledger |o--o{ trade_disputes : "reversal ref (reversal_ledger_id)"
+    participants ||--o{ trade_disputes : "raised_by / resolved_by"
+    participants ||--o{ carbon_certificates : "issued to / issued_by"
+    microgrid_zones ||--o{ carbon_certificates : "zone (zone_id)"
+    tariff_plans ||--o{ carbon_certificates : "co2 factor (tariff_plan_id)"
+```

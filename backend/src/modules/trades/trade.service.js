@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { toMilliKwh, fromMilliKwh } from '../../shared/energy.js';
 import { valueOf, toCents } from '../../shared/money.js';
 import { PRICE_UNIT } from '../../shared/constants.js';
-import { tradeErrors as E } from './trade.errors.js';
+import { TradeError, tradeErrors as E } from './trade.errors.js';
 
 const KEY_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const QTY_PATTERN = /^\d{1,9}(\.\d{1,3})?$/;

@@ -153,7 +153,7 @@ describe('config', () => {
       autoTelemetry: {
         enabled: true,
         intervalSec: 30,
-        maxTicks: 120,
+        maxTicks: 40,
       },
     });
   });

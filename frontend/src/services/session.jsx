@@ -105,9 +105,10 @@ export function SessionProvider({ children }) {
   }, [refreshSession]);
 
   useEffect(() => {
+    if (!authReady) return;
     if (actorId) refreshCapacity(actorId);
     else setCapacity(null);
-  }, [actorId, refreshCapacity]);
+  }, [authReady, actorId, refreshCapacity]);
 
   const login = useCallback(
     async (credentials) => {

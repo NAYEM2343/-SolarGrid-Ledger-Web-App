@@ -41,7 +41,8 @@ SolarGrid Ledger is a **CSE 384 Database Design Lab** full-stack web application
 ### Automatic Background Smart-Meter Telemetry
 - Starts automatically when `backend/src/server.js` boots (strictly disabled when `NODE_ENV=test` or `AUTO_TELEMETRY_ENABLED=false`).
 - Persists readings through `readingsService.createReading` as `unverified` (`verified_by = null`, `verified_at = null`), respecting consumer `0.000 kWh`, operator/suspended exclusion, zone `gridStatus` (`online` `1.0`, `degraded` `0.55`, `offline` `0.0`), and `smart_meters.meterStatus` (`maintenance`/`faulty` → `0.000 kWh`).
-- Configurable in `backend/.env`: `AUTO_TELEMETRY_ENABLED=true`, `AUTO_TELEMETRY_INTERVAL_SEC=30` (clamped `10–300`), `AUTO_TELEMETRY_MAX_TICKS=120` (clamped `1–1000`). Manual HTTP start/stop/tick/generate-self endpoints have been removed; only read-only `GET /api/simulator/status` remains.
+- Configurable in `backend/.env`: `AUTO_TELEMETRY_ENABLED=true`, `AUTO_TELEMETRY_INTERVAL_SEC=30` (clamped `10–300`), `AUTO_TELEMETRY_MAX_TICKS=40` (clamped `1–1000`; caps mock dev queue growth at `~360` unverified readings per session). Manual HTTP start/stop/tick/generate-self endpoints have been removed; only read-only `GET /api/simulator/status` remains.
+- Optional course-demo access-code salt: `ACCESS_CODE_SALT=change-me-demo-salt` in `backend/.env.example`.
 
 ---
 
@@ -121,7 +122,7 @@ cp .env.example .env
 npm install
 npm run dev
 ```
-*(Even if `.env` is skipped, `backend/src/config/env.js` defaults to `PORT=5000`, `DATA_SOURCE=mock`, `CORS_ORIGIN=http://localhost:5173`, and `AUTO_TELEMETRY_ENABLED=true`.)*
+*(Even if `.env` is skipped, `backend/src/config/env.js` defaults to `PORT=5000`, `DATA_SOURCE=mock`, `CORS_ORIGIN=http://localhost:5173`, `AUTO_TELEMETRY_ENABLED=true`, `AUTO_TELEMETRY_INTERVAL_SEC=30`, and `AUTO_TELEMETRY_MAX_TICKS=40`.)*
 
 ### 2. Start the Frontend (`http://localhost:5173`)
 
@@ -175,7 +176,7 @@ Every seeded account starts active (`isActive: true`). On `/login`, you can sign
 ```bash
 # Backend
 cd backend
-npm test                # Vitest + Supertest (16 files, 308 tests)
+npm test                # Vitest + Supertest (16 files, 309 tests)
 npm run test:contract   # Repository contract suite (mock; 5 tests)
 npm run test:analytics  # Node built-in analytics tests (25 tests)
 
@@ -195,7 +196,7 @@ All unified API envelopes:
 
 1. Start MySQL 8.4 via Docker Compose (`docker compose up -d mysql`).
 2. Set `DATA_SOURCE=mysql` and `DB_*` values in `backend/.env`.
-3. Follow [docs/MYSQL_HANDOFF_GUIDE.md](docs/MYSQL_HANDOFF_GUIDE.md) and [docs/DATABASE_10_TABLE_CONTRACT.md](docs/DATABASE_10_TABLE_CONTRACT.md) to verify schema, seed data, and implement the 6 remaining MySQL repositories.
+3. Follow [docs/MYSQL_TEAM_HANDOFF.md](docs/MYSQL_TEAM_HANDOFF.md) (complete SQL/repository fix list & verification commands) and [docs/DATABASE_10_TABLE_CONTRACT.md](docs/DATABASE_10_TABLE_CONTRACT.md) (6 missing domain table schemas & method contracts). All existing SQL files under `database/` and `backend/src/repositories/mysql/` are preserved untouched for group members.
 
 ### Key Deferred Database / Integration Items
 1. Add `GRANT UPDATE ON solargrid_ledger.microgrid_zones` and `GRANT INSERT ON solargrid_ledger.participants` to `'solargrid_app'` in `database/docker-init/00_init.sh` and `database/queries/05_coursework_privileges.sql` (prevents MySQL error `1142` on `PATCH /api/zones/:id/status` and `POST /api/participants`).
@@ -210,9 +211,12 @@ All unified API envelopes:
 ---
 
 ## Further Documentation
+- [docs/MYSQL_TEAM_HANDOFF.md](docs/MYSQL_TEAM_HANDOFF.md) — **Start here for group members:** exact SQL fixes, 6-table MySQL scope, & live testing steps
+- [docs/CSE384_SQL_REQUIREMENTS_MATRIX.md](docs/CSE384_SQL_REQUIREMENTS_MATRIX.md) — Complete CSE 384 SQL rubric → SQL file → repo → API → test mapping
+- [docs/TEAM_DATABASE_CONTRIBUTIONS.md](docs/TEAM_DATABASE_CONTRIBUTIONS.md) — Balanced 5-member table allocation (2 domain tables each + shared `participants`)
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md) — Complete REST API reference
 - [docs/SYSTEM_FULL_OVERVIEW.md](docs/SYSTEM_FULL_OVERVIEW.md) — Portal & backend overview
-- [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) & [docs/ER_DIAGRAM.md](docs/ER_DIAGRAM.md) — Core 5-table schema & E-R diagram
-- [docs/DATABASE_10_TABLE_CONTRACT.md](docs/DATABASE_10_TABLE_CONTRACT.md) — 1+10 table blueprint & 5-member split
-- [docs/COURSEWORK_SQL_COVERAGE.md](docs/COURSEWORK_SQL_COVERAGE.md) — CSE 384 SQL rubric mapping
+- [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) & [docs/ER_DIAGRAM.md](docs/ER_DIAGRAM.md) — Core 5-table schema, E-R diagram, & planned 6-table blueprint
+- [docs/DATABASE_10_TABLE_CONTRACT.md](docs/DATABASE_10_TABLE_CONTRACT.md) — 1+10 table blueprint & repository interface
+- [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md) — Master prompt phase-by-phase log
 - [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) & [docs/TESTING_AND_LIMITATIONS.md](docs/TESTING_AND_LIMITATIONS.md)

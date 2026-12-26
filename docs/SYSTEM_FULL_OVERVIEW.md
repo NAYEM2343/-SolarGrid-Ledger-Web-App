@@ -21,22 +21,22 @@
 ### Technology Stack
 | Layer | Technology & Key Packages | Scripts |
 | :--- | :--- | :--- |
-| **Frontend** ([frontend/package.json](frontend/package.json)) | React `^18.3.1`, React DOM `^18.3.1`, React Router `^6.28.0`, Vite `^5.4.11`, Motion (`motion/react`) `^12.0.0`, `IBM Plex Sans` + `IBM Plex Mono` | `dev`, `build`, `preview`, `test` (`vitest run`) |
+| **Frontend** ([frontend/package.json](frontend/package.json)) | React `^18.3.1`, React DOM `^18.3.1`, React Router `^6.28.0`, Vite `^5.4.11`, Motion (`motion/react`) `^12.0.0`, **`Archivo`** font (`Day` / `Night` themes) | `dev`, `build`, `preview`, `test` (`vitest run`) |
 | **Backend** ([backend/package.json](backend/package.json)) | Node.js ESM, Express `^4.21.1`, `cors ^2.8.5`, `dotenv ^16.4.7`, `helmet ^8.0.0`, `morgan ^1.10.0`, `mysql2 ^3.11.5` (**raw parameterized SQL, no ORM**) | `dev` (`node --watch`), `start`, `test`, `test:contract`, `test:analytics` |
 | **Database** ([docker-compose.yml](docker-compose.yml)) | MySQL `8.4` (InnoDB, `utf8mb4`, `utf8mb4_0900_ai_ci`, UTC `+00:00`, `--restrict-fk-on-non-standard-key=ON`) | Initialized by `database/docker-init/00_init.sh` |
 | **Testing** | Backend: Vitest `^2.1.8` + Supertest `^7.0.0` + `node --test`; Frontend: Vitest `^2.1.8` + `@testing-library/react ^16.1.0` + `jsdom ^25.0.1` | 13 backend Vitest files, 1 contract suite, 2 analytics Node test files, 10 frontend Vitest files |
 
 ### Current Repository Architecture
-- **Frontend (`frontend/src/`):** 27 active source files reachable from `frontend/src/app/main.jsx` (legacy single-portal files have been removed) plus 12 test/setup files.
+- **Frontend (`frontend/src/`):** 72 files total (including 16 Vitest test files and setup; legacy single-portal files and `AuroraCanvas.jsx` removed).
 - **Backend (`backend/src/`):**
   - Core: `server.js`, `app.js`, `config/{env,db}.js`.
   - Middleware: `asyncHandler.js`, `demoIdentity.js`, `requireRole.js`, `errorHandler.js`.
-  - Modules: `auth/`, `admin/`, `zones/`, `participants/`, `readings/`, `listings/`, `trades/`, `meters/`, `tariffs/`, `wallets/`, `maintenance/`, `disputes/`, `certificates/`, `analytics/reporting/`.
-  - **10 Counted Domain Tables (11 total incl. `participants` login table) in `DATA_SOURCE=mock`:** See [docs/DATABASE_10_TABLE_CONTRACT.md](DATABASE_10_TABLE_CONTRACT.md) for the exact MySQL 8.4 handoff schema (`smart_meters`, `tariff_plans`, `wallet_transactions`, `grid_maintenance_logs`, `trade_disputes`, `carbon_certificates` backed by `backend/src/repositories/mock/mockOperationsRepository.js`).
-  - Automatic Background Smart-Meter Telemetry: `backend/src/simulator/{telemetryModel,simulator.service,simulator.routes}.js` (starts automatically on `server.js` boot when `NODE_ENV !== 'test'` and `AUTO_TELEMETRY_ENABLED !== false`; persists strictly through `readingsService.createReading` as `unverified`; read-only `GET /api/simulator/status` endpoint).
+  - Modules: `auth/` (incl. deterministic `SG-XXXXXX` `accessCode.js`), `admin/`, `zones/`, `participants/`, `readings/`, `listings/`, `trades/`, `meters/`, `tariffs/`, `wallets/`, `maintenance/`, `disputes/`, `certificates/`, `analytics/reporting/`.
+  - **10 Counted Domain Tables (11 total incl. `participants` login table) in `DATA_SOURCE=mock`:** See [docs/DATABASE_10_TABLE_CONTRACT.md](DATABASE_10_TABLE_CONTRACT.md) and [docs/MYSQL_TEAM_HANDOFF.md](MYSQL_TEAM_HANDOFF.md) for the MySQL 8.4 handoff blueprint (`smart_meters`, `tariff_plans`, `wallet_transactions`, `grid_maintenance_logs`, `trade_disputes`, `carbon_certificates` backed by `backend/src/repositories/mock/mockOperationsRepository.js`).
+  - Automatic Background Smart-Meter Telemetry: `backend/src/simulator/{telemetryModel,simulator.service,simulator.routes}.js` (starts automatically on `server.js` boot when `NODE_ENV !== 'test'` and `AUTO_TELEMETRY_ENABLED !== false`; default `AUTO_TELEMETRY_INTERVAL_SEC=30`, `AUTO_TELEMETRY_MAX_TICKS=40`; persists strictly through `readingsService.createReading` as `unverified`; read-only `GET /api/simulator/status` endpoint).
   - Repositories: `repositories/index.js` switches strictly on `DATA_SOURCE` (`mock` vs `mysql`, never silently falls back to mock on MySQL connection failure).
-    - Mock: `mockEnergyRepository.js`, `mockMarketplaceRepository.js`, `mockTradeStore.js`, `seedData.js`, `seedListings.js`.
-    - MySQL: `mysqlEnergyRepository.js`, `mysqlMarketplaceRepository.js`, `mysqlTradeRepository.js`.
+    - Mock: `mockEnergyRepository.js`, `mockMarketplaceRepository.js`, `mockOperationsRepository.js`, `mockTradeStore.js`, `seedData.js`, `seedListings.js`, `seedOperations.js`.
+    - MySQL (preserved untouched for group members): `mysqlEnergyRepository.js`, `mysqlMarketplaceRepository.js`, `mysqlTradeRepository.js`.
   - Shared utilities: `constants.js`, `energy.js`, `errors.js`, `httpResponse.js`, `money.js`, `validation.js`.
 - **Database (`database/`):** `docker-init/`, `tables/`, `seed/`, `programmable/`, `queries/`, `member_contributions/`.
 
@@ -49,7 +49,7 @@ Routing is defined in [frontend/src/app/main.jsx](frontend/src/app/main.jsx), se
 ### Route Map
 | Route | Allowed Roles | Shell / Page File | Purpose & Key Actions |
 | :--- | :--- | :--- | :--- |
-| `/login` | Public | [LoginPage.jsx](frontend/src/features/auth/LoginPage.jsx) | Dual-tab entry (**Resident Portal** amber / **Admin Console** cyan), email form login or 1-click demo picker (`All`/`Prosumer`/`Consumer` filters + Operator card), dynamic zone topology preview, `SC` balances, disabled suspended cards, automatic role routing (preserves `location.state.from` within the matching portal). |
+| `/login` | Public | [LoginPage.jsx](frontend/src/features/auth/LoginPage.jsx) | Dual-tab entry (**Resident Portal** / **Admin Console**), **Email / Gmail** or **User ID** + required unique **`SG-XXXXXX` access code**, 1-click Quick Demo Access picker (`All`/`Prosumer`/`Consumer` filters + Operator card showing `#ID` & code), global **`Day` / `Night`** theme switch (`localStorage['sg-theme']`), dynamic zone topology preview, `SC` balances, disabled suspended cards, and automatic role routing. |
 | `/user` | `prosumer`, `consumer` | [UserShell.jsx](frontend/src/components/layout/UserShell.jsx) | Redirects to `/user/dashboard`. |
 | `/user/dashboard` | `prosumer`, `consumer` | [UserDashboardPage.jsx](frontend/src/features/user/UserDashboardPage.jsx) | Welcome header (name, zone, live zone status, last verified time, subtle `Smart Meter · Auto-Syncing` badge + last synced UTC timestamp), 4 verified-only KPIs computed from all verified pages (`fetchAllParticipantReadings`), Solar Time curve slider (`00:00–23:00`), interactive `Street` SVG (`online`/`degraded`/`offline` states), assigned `smart_meters` hardware badge & `tariff_plans` strip, manual meter reading submission form (`step="0.001"` kWh, `step="0.01"` battery SoC %, consumer generation locked to `0`), filterable/sortable/paginated readings table (`limit: 10`, gently refreshed every `15s`) with confirmed deletion of unverified rows. |
 | `/user/marketplace` | `prosumer`, `consumer` | [Market.jsx](frontend/src/features/marketplace/pages/Market.jsx) | Energy listing cards emphasizing **available kWh** (`remainingKwh`), seller, zone, `SC / kWh`, status badge, expiry countdown; status tabs (`open`, `filled`, `cancelled`, `expired`, `all`), filters (`q`, `zoneId`, `minPrice`, `maxPrice`, `minKwh`, `maxKwh`), all 6 API sorts, `Reset Filters`, pagination (`limit: 9`); **prosumer-only** confirmed listing creation (`step="0.001"`), owner edit modal (`PATCH /api/listings/:id`), confirmed cancel; slide-up **Atomic Trade Preview** drawer with server quote, current/projected balance, remaining stock after purchase, and **stable `Idempotency-Key` preserved across retries**. |
@@ -62,23 +62,23 @@ Routing is defined in [frontend/src/app/main.jsx](frontend/src/app/main.jsx), se
 | `/admin/operations` | `operator` | [AdminOperationsPage.jsx](frontend/src/features/admin/AdminOperationsPage.jsx) | Tabs for **Smart Meters** (`DISTINCT` inverter model filter + confirmed status changes), **Grid Maintenance Logs** (create + resolve), **Zone Tariff Plans** (inline edit modal), and **Carbon Certificates** (issue certificate + `GROUP BY ... HAVING` zone summary). |
 | `/admin/disputes` | `operator` | [AdminDisputesPage.jsx](frontend/src/features/admin/AdminDisputesPage.jsx) | Trade dispute resolution queue with zone/status filters, `Dismiss`, and `Approve & Reverse Trade` modal invoking atomic append-only ledger reversal + wallet refund/clawback. |
 | `/admin/ledger` | `operator` | [AdminLedgerPage.jsx](frontend/src/features/admin/AdminLedgerPage.jsx) | System-wide append-only audit table (+ mobile cards) with `All Types` / `P2P_TRADE` / `REVERSAL` tabs, pagination (`limit: 20`), seller zone resolution, and focused append-only **Reversal dialog** requiring an audit reason (`maxLength={255}`). |
-| `/admin/directory` | `operator` | [AdminDirectoryPage.jsx](frontend/src/features/admin/AdminDirectoryPage.jsx) | Microgrid Zones table with `online`/`degraded`/`offline` selector (`ConfirmDialog` before `degraded`/`offline`) and Participants Directory with search, role/status/zone filters, and confirmed `Suspend`/`Restore` controls (self and operators protected). |
+| `/admin/directory` | `operator` | [AdminDirectoryPage.jsx](frontend/src/features/admin/AdminDirectoryPage.jsx) | Microgrid Zones table with `online`/`degraded`/`offline` selector (`ConfirmDialog` before `degraded`/`offline`), Participants Directory with **Access Code** column, search, role/status/zone filters, confirmed `Suspend`/`Restore` controls (self and operators protected), and **`Add user`** modal (`POST /api/participants`) returning a post-creation credentials card (`User ID` + `SG-XXXXXX` + copy buttons). |
 | `/admin/analytics` | `operator` | [Analytics.jsx](frontend/src/features/analytics/pages/Analytics.jsx) + [AnalyticsCharts.jsx](frontend/src/features/analytics/components/AnalyticsCharts.jsx) | Calls all 5 analytics endpoints with live `Daily` / `Weekly` / `Monthly` (`groupBy`), UTC date range, and zone filters driving responsive SVG charts: *Energy Generation vs Consumption*, *Trading Volume Over Time*, *Completed vs Reversed Trades*, *Zone Comparison* table, and *Aliased Participant Contribution Ranking* (`P-XXXXXX`). |
 | `/`, `*` | Any | `SmartHomeRedirect` | Redirects to `/login` when signed out, `/admin/overview` for operators, or `/user/dashboard` for residents. |
 | `/dashboard`, `/market`, `/marketplace`, `/ledger`, `/analytics`, `/analytics/reports` | Redirects | `main.jsx` | Friendly redirects from legacy single-portal URLs to `/user/*` or `/admin/analytics`. |
 
 ### Shared UI, Motion & Design Primitives
-- **Styling:** [frontend/src/styles/app.css](frontend/src/styles/app.css) — dark layered navy surfaces, Resident amber (`#f59e0b`) + emerald (`#10b981`), unified Admin cyan (`#22d3ee`), semantic rose (`#f43f5e`) for errors/destructive/offline/reversals, responsive breakpoints (`1024px`, `960px`, `768px`, `480px`), collapsible mobile nav drawer, skip link, styled scrollbars, focus-visible rings, and `has-drawer` spacing scoped only to active trade drawer.
+- **Styling:** [frontend/src/styles/app.css](frontend/src/styles/app.css) — `Day` (light) and `Night` (dark) themes with `Archivo` typography (`DESIGN.md`), semantic status colors, responsive breakpoints (`1024px`, `960px`, `768px`, `480px`), `.login-split > .theme-switch` top-right clearance (`20.75px` gap at `1280×800`), collapsible mobile nav drawer, skip link, and `has-drawer` spacing scoped only to active trade drawer.
 - **API Client:** [frontend/src/services/liveApi.js](frontend/src/services/liveApi.js) (`credits()`/`money()` formatted as `SC`, `formatUtcDateTime()`, `formatExpiry()`, `formatHealthStatus()`, `fetchAllParticipantReadings()`, `api.*`).
-- **Common Components:** `AppIcons.jsx` (1.85px-stroke inline SVGs), `ConfirmDialog.jsx` (`role="alertdialog"`, Escape handling), `Pager.jsx`, `Street.jsx`.
-- **Motion (`motion/react`, `<MotionConfig reducedMotion="user">`):** `AuroraCanvas.jsx`, `BlurText.jsx`, `CountUp.jsx`, `MagneticTabs.jsx`, `SpotlightCard.jsx`.
-- **Active Frontend Tests (10 files):** `src/services/__tests__/liveApi.test.js`, `src/components/auth/__tests__/ProtectedRoute.test.jsx`, `src/features/auth/__tests__/LoginPage.test.jsx`, `src/features/user/__tests__/UserDashboardPage.test.jsx`, `src/features/marketplace/__tests__/Market.test.jsx`, `src/features/ledger/__tests__/Ledger.test.jsx`, `src/features/admin/__tests__/{AdminVerificationsPage,AdminLedgerPage,AdminDirectoryPage}.test.jsx`, `src/features/analytics/__tests__/Analytics.test.jsx`.
+- **Common Components:** `AppIcons.jsx` (1.85px-stroke inline SVGs), `ConfirmDialog.jsx` (`role="alertdialog"`, Escape handling), `Pager.jsx`, `ThemeSwitch.jsx`, `Street.jsx` (Day/Twilight/Night sky modes + visual `0%` night solar curve).
+- **Motion (`motion/react`, `<MotionConfig reducedMotion="user">`):** `BlurText.jsx`, `CountUp.jsx`, `MagneticTabs.jsx`, `SpotlightCard.jsx`.
+- **Active Frontend Tests (16 files):** Covers `liveApi`, `ProtectedRoute`, `LoginPage`, `Street`, `UserDashboardPage`, `Market`, `Ledger`, `UserDisputesPage`, `UserImpactPage`, `AdminOverviewPage`, `AdminVerificationsPage`, `AdminOperationsPage`, `AdminDisputesPage`, `AdminLedgerPage`, `AdminDirectoryPage`, and `Analytics`.
 
 ---
 
 ## 3. Complete Feature Matrix (`DATA_SOURCE=mock` vs `DATA_SOURCE=mysql`)
 
-> **Verification status:** `mock` mode is tested live and by automated suites (backend `288`, contract `5`, analytics `25`, frontend `25`). `mysql` mode repositories are unit-tested with mocked `mysql2` pools (`mysqlRepositories.test.js`, `authAndAdmin.test.js`); **live MySQL 8.4 execution has not been verified in this workspace** because the database layer is maintained separately.
+> **Verification status:** `mock` mode is verified live and by automated suites (backend `309`, contract `5`, analytics `25`, frontend `36`, build `PASSED`). `mysql` mode repositories are unit-tested with mocked `mysql2` pools (`mysqlRepositories.test.js`, `authAndAdmin.test.js`); **live MySQL 8.4 execution has not been verified in this workspace** (port `3306` unavailable) and all MySQL/SQL files are preserved untouched for group members (see [docs/MYSQL_TEAM_HANDOFF.md](MYSQL_TEAM_HANDOFF.md)).
 
 | Feature | `DATA_SOURCE=mock` | `DATA_SOURCE=mysql` (Code Inspection) | Parity / Notes |
 | :--- | :--- | :--- | :--- |
@@ -117,7 +117,8 @@ All endpoints are mounted in [backend/src/app.js](backend/src/app.js) with `helm
 | `GET` | `/health` | Public | API liveness check (`status: "ok"`, `dataSource`, `isDemoData`). |
 | `GET` | `/health/ready` | Public | Readiness check (`200` mock or connected MySQL + `timeZone`; `503 DB_UNAVAILABLE`). |
 | `GET` | `/api/auth/accounts` | Public | Demo accounts grouped into `{ users, admins }` (includes fictional `email`, `walletBalance`, `isActive`). |
-| `POST` | `/api/auth/login` | Public | Sign in by `{ email }` OR `{ participantId }`; returns `{ participant, portal }`; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_INACTIVE`. |
+| `POST` | `/api/auth/login` | Public | Sign in by `{ email, accessCode }` OR `{ participantId, accessCode }`; returns `{ participant, portal }`; `401 INVALID_CREDENTIALS` / `INVALID_ACCESS_CODE`, `403 ACCOUNT_INACTIVE`. |
+| `POST` | `/api/participants` | Required (`operator`) | Create active resident (`fullName`, `email`, `role: prosumer\|consumer`, `zoneId`); server initializes `0.00 SC` wallet and returns generated `accessCode` (`SG-XXXXXX`); `409 EMAIL_ALREADY_EXISTS` on duplicate email. |
 | `GET` | `/api/admin/overview` | Required (`operator`) | 9 platform KPIs (`pendingVerifications`, `totalZones`, `onlineZones`, `totalParticipants`, `activeParticipants`, `openListings`, `completedTrades`, `reversedTrades`, `totalVerifiedSurplusKwh`). |
 | `GET` | `/api/zones` | Public | List microgrid zones. |
 | `GET` | `/api/zones/summary` | Public | Subquery-first zone energy summary (`?zoneId=&from=&to=&status=`; rejects unknown query params). |
@@ -228,13 +229,7 @@ sequenceDiagram
 ## 6. How Group Members Switch to Live MySQL 8.4 Later
 
 ### Step 1 — Pre-Flight Database Owner Fixes (Do Before Live Switch)
-1. Grant `UPDATE` on `solargrid_ledger.microgrid_zones` to `solargrid_app` in `database/docker-init/00_init.sh` and `database/queries/05_coursework_privileges.sql` (fixes `PATCH /api/zones/:id/status`).
-2. Fix `REVOKE UPDATE, DELETE ON energy_ledger` ordering in `database/queries/05_coursework_privileges.sql` (avoids error `1147` if never granted).
-3. Declare `fn_effective_listing_status` as `NOT DETERMINISTIC` (or accept `p_now`) in `database/programmable/02_functions_and_procedures.sql`.
-4. Fix `mysqlTradeRepository.js` `listLedger()` summary SQL to exclude reversed `P2P_TRADE` rows (parity with mock mode).
-5. Add `buyerBalance`, `projectedBalance`, and `remainingAfterKwh` to `mysqlTradeRepository.js` `quote()`.
-6. Validate `is_active = 1` inside `sp_execute_trade` for buyer and seller.
-7. Refresh fixed timestamps in `database/seed/01_seed_demo_data.sql` if demoing after `2027-01-12` (so listings remain open and default 30-day analytics stay populated).
+All existing SQL files under `database/` and `backend/src/repositories/mysql/` are **preserved untouched for the database team**. See the complete step-by-step fix list and 6-table handoff scope in **[`docs/MYSQL_TEAM_HANDOFF.md`](MYSQL_TEAM_HANDOFF.md)** (and rubric/team docs in [`docs/CSE384_SQL_REQUIREMENTS_MATRIX.md`](CSE384_SQL_REQUIREMENTS_MATRIX.md) and [`docs/TEAM_DATABASE_CONTRIBUTIONS.md`](TEAM_DATABASE_CONTRIBUTIONS.md)).
 
 ### Step 2 — Start MySQL 8.4 via Docker Compose
 From the repository root:

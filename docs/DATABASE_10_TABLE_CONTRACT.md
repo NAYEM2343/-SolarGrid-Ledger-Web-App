@@ -1,7 +1,12 @@
 # SolarGrid Ledger — 10-Table Domain Database Contract (11 Tables Total)
 
 > **Handoff Blueprint for Group Members Implementing MySQL 8.4.**
-> The backend mock layer (`DATA_SOURCE=mock`) and both React portals (**Resident Portal** `/user/*` and **Admin Console** `/admin/*`, keeping `/login` intact) are fully implemented against this contract. No files inside `database/`, `docker-compose.yml`, `backend/src/config/db.js`, or `backend/src/repositories/mysql/**` were modified by this task.
+> The backend mock layer (`DATA_SOURCE=mock`) and both React portals (**Resident Portal** `/user/*` and **Admin Console** `/admin/*`, keeping `/login` intact) are implemented against this contract.
+>
+> **Group-Ownership Status (`2026-12-26`):** All existing SQL files under `database/`, `docker-compose.yml`, `backend/src/config/db.js`, and `backend/src/repositories/mysql/**` are **preserved completely untouched**. Every required core-5 SQL correction and MySQL repository task is documented step-by-step in **[`docs/MYSQL_TEAM_HANDOFF.md`](MYSQL_TEAM_HANDOFF.md)**.
+> - **Category A — Completed Here (Non-MySQL):** Mock-mode APIs & UI for all 1+10 tables, `ACCESS_CODE_SALT` & `AUTO_TELEMETRY_MAX_TICKS=40` defaults, `TradeError` import fix, session boot guard, login `.theme-switch` responsive fix, live browser QA, repository cleanup, and handoff/rubric/team documentation.
+> - **Category B — Assigned to Group Members (NOT Modified Here):** Core-5 SQL/repo corrections (§3 of `MYSQL_TEAM_HANDOFF.md`), DDL scripts for the 6 new domain tables + nullable `meter_id` FK on `meter_readings` + `wallet_transactions` append-only triggers, `00_init.sh` & `05_coursework_privileges.sql` updates, `backend/src/repositories/mysql/mysqlOperationsRepository.js` + `repositories/index.js:67` wiring, `mysqlMarketplaceRepository.js` tariff check, `sp_execute_trade` / `reverse()` `wallet_transactions` inserts, and `admin.routes.js:74-77` KPI replacements.
+> - **Category C — Requires Running MySQL 8.4 Instance (`NOT RUN` — port `3306` unavailable here):** `docker compose up -d`, `01_verify_schema_and_seed.sql`, `02_constraint_negative_tests.sql`, `RUN_MYSQL_CONTRACT_TESTS=true DATA_SOURCE=mysql npm run test:contract`, live trigger/grant checks, and live `DISTINCT`/`HAVING`/`UNION`/self-join execution.
 
 ---
 
@@ -113,7 +118,7 @@ All tables use `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
 | `created_at` | `DATETIME(3) NOT NULL` | UTC |
 | `resolved_at` | `DATETIME(3) NULL` | — |
 
-*(Allow application/unique-guard so at most one `open`/`under_review` dispute exists per `ledger_id`. Only `raised_by` may `DELETE` while `status = 'open'`.)*
+*(MySQL 8.4 note: partial unique indexes like `WHERE status IN ('open','under_review')` are not supported in MySQL 8.4. Enforce at most one open/under-review dispute per `ledger_id` either inside a `FOR UPDATE` transaction lock or via a stored/virtual generated nullable column `open_ledger_id = IF(status IN ('open','under_review'), ledger_id, NULL)` with a `UNIQUE` index. Only `raised_by` may `DELETE` while `status = 'open'`.)*
 
 ### 2.7 `carbon_certificates` (3 seeded rows)
 | Column | MySQL 8.4 Type | Constraints |
@@ -157,4 +162,6 @@ Create `mysqlOperationsRepository.js` matching the exact async interface of [moc
 - **Disputes:** `listDisputes({ status })`, `getDisputeById(id)`, `hasOpenDisputeForLedger(ledgerId)`, `createDispute(input)`, `deleteOpenDispute(id)`, `updateDispute(id, patch)`, `countOpenDisputes()`
 - **Carbon Certificates:** `listCertificates({ zoneId, participantId })`, `hasCertificateForPeriod(participantId, periodStart, periodEnd)`, `insertCertificate(input)`, `summarizeCertificatesByZone({ minOffsetKg })`, `countIssuedCertificates()`
 
-Also update `admin.routes.js` MySQL SQL queries to replace the current `0` placeholders for `activeSmartMeters`, `openMaintenanceLogs`, `openDisputes`, and `issuedCertificates`.
+Also update `backend/src/modules/admin/admin.routes.js:74-77` MySQL SQL queries to replace the current `0` placeholders for `activeSmartMeters`, `openMaintenanceLogs`, `openDisputes`, and `issuedCertificates`, and wire `tariff_plans` `[min_price_per_kwh, max_price_per_kwh]` validation into `mysqlMarketplaceRepository.js` once the `tariff_plans` table exists (Phase 6 B).
+
+> **Zero fake MySQL responses:** `backend/src/repositories/index.js:67` intentionally returns `operations: null` in `DATA_SOURCE=mysql`, and `backend/src/app.js:193` mounts `/api/meters`, `/api/tariffs`, `/api/wallets`, `/api/maintenance`, `/api/disputes`, and `/api/certificates` only when `operationsRepository` is implemented. See also [docs/TEAM_DATABASE_CONTRIBUTIONS.md](TEAM_DATABASE_CONTRIBUTIONS.md) and [docs/CSE384_SQL_REQUIREMENTS_MATRIX.md](CSE384_SQL_REQUIREMENTS_MATRIX.md).

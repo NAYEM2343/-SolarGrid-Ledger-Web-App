@@ -62,9 +62,9 @@ export function loadConfig(env = process.env) {
   const autoTelemetryIntervalSec = Number.isFinite(rawAutoInterval)
     ? Math.min(300, Math.max(10, rawAutoInterval))
     : 30;
-  const rawAutoMaxTicks = Number.parseInt(env.AUTO_TELEMETRY_MAX_TICKS ?? '120', 10);
+  const rawAutoMaxTicks = Number.parseInt(env.AUTO_TELEMETRY_MAX_TICKS ?? '40', 10);
   const autoTelemetryMaxTicks =
-    Number.isFinite(rawAutoMaxTicks) && rawAutoMaxTicks > 0 ? Math.min(1000, rawAutoMaxTicks) : 120;
+    Number.isFinite(rawAutoMaxTicks) && rawAutoMaxTicks > 0 ? Math.min(1000, rawAutoMaxTicks) : 40;
 
   return {
     port,

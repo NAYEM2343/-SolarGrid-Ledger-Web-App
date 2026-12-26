@@ -144,7 +144,7 @@ describe('Automatic background telemetry & read-only /api/simulator/status', () 
     const devCfg = loadConfig({ NODE_ENV: 'development', DATA_SOURCE: 'mock', AUTO_TELEMETRY_INTERVAL_SEC: '2' });
     expect(devCfg.autoTelemetry.enabled).toBe(true);
     expect(devCfg.autoTelemetry.intervalSec).toBe(10);
-    expect(devCfg.autoTelemetry.maxTicks).toBe(120);
+    expect(devCfg.autoTelemetry.maxTicks).toBe(40);
   });
 
   it('exposes only read-only GET /api/simulator/status (manual HTTP triggers removed)', async () => {

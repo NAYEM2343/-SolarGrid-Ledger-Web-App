@@ -105,6 +105,24 @@ describe('trade service', () => {
     expect(state(env)).toEqual(before);
   });
 
+  it('inactive accounts are rejected with 403 ACCOUNT_INACTIVE directly in trade service', async () => {
+    const before = state(env);
+    const suspended = { id: 'p_bob', name: 'Bob Consumer', role: 'consumer', zoneId: 'z1', isActive: false };
+    await expect(env.service.quote(suspended, { listingId: 'l1', quantityKwh: '1' })).rejects.toMatchObject({
+      code: 'ACCOUNT_INACTIVE',
+      status: 403,
+    });
+    await expect(env.service.execute(suspended, { listingId: 'l1', quantityKwh: '1' }, K(9))).rejects.toMatchObject({
+      code: 'ACCOUNT_INACTIVE',
+      status: 403,
+    });
+    await expect(env.service.listLedger(suspended)).rejects.toMatchObject({
+      code: 'ACCOUNT_INACTIVE',
+      status: 403,
+    });
+    expect(state(env)).toEqual(before);
+  });
+
   it('missing or malformed idempotency key rejected', async () => {
     for (const k of [undefined, '', 'short', 'bad key!!', 'x'.repeat(200)]) await expect(env.service.execute(bob, { listingId: 'l1', quantityKwh: '1' }, k)).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
   });
