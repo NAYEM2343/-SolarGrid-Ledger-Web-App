@@ -60,22 +60,6 @@ export default function UserShell() {
             {menuOpen ? <CloseIcon size={18} /> : <MenuIcon size={18} />}
           </button>
 
-          <nav id="resident-nav" className={`dock-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Resident Portal">
-            {USER_NAV.map(([to, label]) => {
-              const active = pathname.startsWith(to);
-              return (
-                <NavLink
-                  key={to}
-                  to={to}
-                  aria-current={active ? 'page' : undefined}
-                  className={`dock-link ${active ? 'active' : ''}`}
-                >
-                  <span className="dock-text">{label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
-
           <div className={`identity-box ${menuOpen ? 'is-open' : ''}`}>
             {actor && (
               <div className="wallet-chip">
@@ -92,6 +76,21 @@ export default function UserShell() {
               <span>Switch / Logout</span>
             </button>
           </div>
+          <nav id="resident-nav" className={`dock-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Resident Portal">
+            {USER_NAV.map(([to, label]) => {
+              const active = pathname.startsWith(to);
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`dock-link ${active ? 'active' : ''}`}
+                >
+                  <span className="dock-text">{label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
         </div>
       </header>
 

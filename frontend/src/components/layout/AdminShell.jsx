@@ -64,6 +64,19 @@ export default function AdminShell() {
             {menuOpen ? <CloseIcon size={18} /> : <MenuIcon size={18} />}
           </button>
 
+          <div className={`identity-box ${menuOpen ? 'is-open' : ''}`}>
+            {actor && (
+              <div className="wallet-chip admin-actor-chip">
+                <span className="role-tag">Operator</span>
+                <span className="actor-chip-name">{actor.name}</span>
+              </div>
+            )}
+            <ThemeSwitch />
+            <button type="button" className="btn-ghost sm btn-with-icon" onClick={handleLogout}>
+              <LogoutIcon size={14} />
+              <span>Switch / Logout</span>
+            </button>
+          </div>
           <nav id="admin-nav" className={`dock-nav admin-dock ${menuOpen ? 'is-open' : ''}`} aria-label="Admin Console">
             {ADMIN_NAV.map(([to, label]) => {
               const active = pathname.startsWith(to);
@@ -79,20 +92,6 @@ export default function AdminShell() {
               );
             })}
           </nav>
-
-          <div className={`identity-box ${menuOpen ? 'is-open' : ''}`}>
-            {actor && (
-              <div className="wallet-chip admin-actor-chip">
-                <span className="role-tag">Operator</span>
-                <span className="actor-chip-name">{actor.name}</span>
-              </div>
-            )}
-            <ThemeSwitch />
-            <button type="button" className="btn-ghost sm btn-with-icon" onClick={handleLogout}>
-              <LogoutIcon size={14} />
-              <span>Switch / Logout</span>
-            </button>
-          </div>
         </div>
       </header>
 

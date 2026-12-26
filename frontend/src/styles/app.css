@@ -917,6 +917,22 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
 
 .btn-primary, .admin-frame .btn-primary, .auth-submit.is-resident { background: var(--bar); color: var(--bar-text); border: 1px solid var(--text); }
 
+/* Two-row header: brand and account on top, page links underneath */
+.nav-bar { padding-block: 0.7rem 0; row-gap: 0.55rem; }
+.nav-bar > .brand { min-height: 40px; }
+.brand-mark + div { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.9rem; }
+.brand strong { font-size: 1.15rem; }
+.admin-brand-row { align-items: baseline; }
+.identity-box { margin-left: auto; gap: 1.25rem; }
+.admin-actor-chip .role-tag { display: none; }
+.nav-shell .status-chip .pulse-dot { background: currentColor; }
+.theme-switch { gap: 0; border: 1px solid currentColor; border-radius: var(--radius-sm); overflow: hidden; }
+.theme-switch button { border: 0; padding: 0.4rem 0.75rem; }
+.theme-switch button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.nav-shell .theme-switch button[aria-pressed="true"] { background: var(--bar-text); color: var(--bar); }
+.nav-bar > .dock-nav { width: 100%; gap: 1.75rem; border-top: 1px solid color-mix(in srgb, var(--bar-text) 22%, transparent); }
+.nav-bar > .dock-nav .dock-link { padding: 0.65rem 0 0.5rem; border-bottom-width: 4px; }
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .bento-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -988,4 +1004,11 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+@media (max-width: 768px) {
+  .nav-bar { padding-bottom: 0.7rem; }
+  .nav-bar > .dock-nav:not(.is-open), .identity-box:not(.is-open) { display: none; }
+  .identity-box { margin-left: 0; gap: 0.6rem; }
+  .nav-bar > .dock-nav.is-open { gap: 0.3rem; }
 }
