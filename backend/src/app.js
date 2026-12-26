@@ -24,6 +24,8 @@ import { createZonesRouter } from './modules/zones/zones.routes.js';
 import { createZonesService } from './modules/zones/zones.service.js';
 import { createMockMarketplaceRepository } from './repositories/mock/mockMarketplaceRepository.js';
 import { createMockTradeStore } from './repositories/mock/mockTradeStore.js';
+import { createSimulatorRouter } from './simulator/simulator.routes.js';
+import { createSimulatorService } from './simulator/simulator.service.js';
 import { DEMO_IDENTITY_HEADER } from './shared/constants.js';
 import { errorBody, sendSuccess } from './shared/httpResponse.js';
 
@@ -33,6 +35,7 @@ export function createApp({
   repository,
   marketplaceRepository,
   tradeService: suppliedTradeService = null,
+  simulatorService: suppliedSimulatorService = null,
   dbPool = null,
   config,
   clock = () => new Date(),
@@ -88,11 +91,21 @@ export function createApp({
     });
   });
 
+  const readingsService = createReadingsService(repository);
   const zonesController = createZonesController(createZonesService(repository));
   const readingsController = createReadingsController({
-    service: createReadingsService(repository),
+    service: readingsService,
     clock,
   });
+  const simulatorService =
+    suppliedSimulatorService ??
+    createSimulatorService({
+      repository,
+      readingsService,
+      clock,
+      logger,
+    });
+  app.locals.simulatorService = simulatorService;
 
   const identity = createDemoIdentity(repository);
   const listingsController = createListingsController({
@@ -150,6 +163,7 @@ export function createApp({
   app.use('/api/listings', createListingsRouter(listingsController, identity));
   app.use('/api/participants', createParticipantsRouter(participantsController, identity));
   app.use('/api/readings', createReadingsRouter(readingsController, identity));
+  app.use('/api/simulator', createSimulatorRouter({ simulatorService, identity }));
   app.use(
     '/api/trades',
     identity.optional,

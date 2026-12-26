@@ -71,7 +71,7 @@ describe('Auth portal endpoints (/api/auth)', () => {
     expect(emptyRes.status).toBe(400);
   });
 
-  it('rejects inactive accounts with 403 ACCOUNT_INACTIVE after operator deactivation', async () => {
+  it('rejects inactive accounts with 403 ACCOUNT_INACTIVE on login and protected API routes', async () => {
     const { app } = makeApp();
 
     const deactivate = await request(app)
@@ -86,6 +86,46 @@ describe('Auth portal endpoints (/api/auth)', () => {
       .send({ participantId: 3 });
     expect(loginRes.status).toBe(403);
     expect(loginRes.body.error.code).toBe('ACCOUNT_INACTIVE');
+
+    // Suspended participant cannot bypass login via X-Demo-Participant-Id
+    const readingRes = await request(app)
+      .post('/api/readings')
+      .set(DEMO_IDENTITY_HEADER, '3')
+      .send({ participantId: 3, recordedAt: '2026-12-19T18:00:00Z', generatedKwh: 0, consumedKwh: 5 });
+    expect(readingRes.status).toBe(403);
+    expect(readingRes.body.error.code).toBe('ACCOUNT_INACTIVE');
+
+    const tradeRes = await request(app)
+      .post('/api/trades')
+      .set(DEMO_IDENTITY_HEADER, '3')
+      .set('Idempotency-Key', 'suspended-buyer-01')
+      .send({ listingId: '1', quantityKwh: '1' });
+    expect(tradeRes.status).toBe(403);
+    expect(tradeRes.body.error.code).toBe('ACCOUNT_INACTIVE');
+
+    const ledgerRes = await request(app)
+      .get('/api/ledger')
+      .set(DEMO_IDENTITY_HEADER, '3');
+    expect(ledgerRes.status).toBe(403);
+    expect(ledgerRes.body.error.code).toBe('ACCOUNT_INACTIVE');
+
+    // Operator cannot log a reading for a suspended resident either
+    const opForSuspended = await request(app)
+      .post('/api/readings')
+      .set(DEMO_IDENTITY_HEADER, '10')
+      .send({ participantId: 3, recordedAt: '2026-12-19T19:00:00Z', generatedKwh: 0, consumedKwh: 5 });
+    expect(opForSuspended.status).toBe(403);
+    expect(opForSuspended.body.error.code).toBe('ACCOUNT_INACTIVE');
+
+    // Invalid pagination query params on /api/trades and /api/ledger return 400
+    const badTradesQuery = await request(app)
+      .get('/api/trades?limit=-5')
+      .set(DEMO_IDENTITY_HEADER, '1');
+    expect(badTradesQuery.status).toBe(400);
+    const badLedgerQuery = await request(app)
+      .get('/api/ledger?offset=abc')
+      .set(DEMO_IDENTITY_HEADER, '1');
+    expect(badLedgerQuery.status).toBe(400);
   });
 });
 
@@ -146,6 +186,7 @@ describe('Role separation: normal users blocked (403) vs operator allowed', () =
     // Seed one unverified reading and one trade so verify & reverse hit real IDs.
     const readingRes = await request(app)
       .post('/api/readings')
+      .set(DEMO_IDENTITY_HEADER, '1')
       .send({ participantId: 1, recordedAt: '2026-12-19T18:00:00Z', generatedKwh: 8, consumedKwh: 2 });
     const readingId = readingRes.body.data.id;
 
@@ -245,6 +286,19 @@ describe('Role separation: normal users blocked (403) vs operator allowed', () =
       .send({ reason: 'Operator audit reversal' });
     expect(revRes.status).toBe(201);
     expect(revRes.body.data.entryType).toBe('REVERSAL');
+
+    // Confirm analytics activity reflects reversal accurately in mock mode (0 completed, 1 reversed, 1 reversal)
+    const today = new Date().toISOString().slice(0, 10);
+    const analyticsAct = await request(app)
+      .get(`/api/analytics/activity?from=${today}&to=${today}`)
+      .set(DEMO_IDENTITY_HEADER, '10');
+    expect(analyticsAct.status).toBe(200);
+    const statuses = new Map(
+      analyticsAct.body.data.tradeStatusSummary.map((s) => [s.status, s.tradeCount]),
+    );
+    expect(statuses.get('completed')).toBe(0);
+    expect(statuses.get('reversed')).toBe(1);
+    expect(statuses.get('reversal')).toBe(1);
   });
 
   it('computes GET /api/admin/overview with raw SQL aggregations in MySQL mode', async () => {

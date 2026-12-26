@@ -37,6 +37,7 @@ async function start() {
   });
 
   const shutdown = async () => {
+    app.locals.simulatorService?.shutdown();
     server.close();
     if (pool) await pool.end().catch(() => undefined);
     process.exit(0);

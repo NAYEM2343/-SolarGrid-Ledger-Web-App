@@ -1,13 +1,13 @@
 import { DEMO_IDENTITY_HEADER } from '../shared/constants.js';
-import { UnauthorizedError } from '../shared/errors.js';
+import { AppError, UnauthorizedError } from '../shared/errors.js';
 import { asyncHandler } from './asyncHandler.js';
 
-// DEMONSTRATION ONLY. There is no authentication in this phase. The client
+// DEMONSTRATION ONLY. There is no real authentication in this phase. The client
 // states which participant it is acting as using the X-Demo-Participant-Id
 // header. Anyone can send any id, so this is NOT a security boundary: the
-// server simply treats the named participant as the actor and then enforces
-// ownership and business rules from its own records. Real authentication
-// replaces this middleware later; services only ever read `req.actor`.
+// server simply treats the named participant as the actor, rejects suspended
+// accounts (403 ACCOUNT_INACTIVE), and enforces ownership/business rules from
+// its own records. Services only ever read `req.actor`.
 export function createDemoIdentity(energyRepository) {
   async function resolve(req, { required }) {
     const raw = req.get(DEMO_IDENTITY_HEADER);
@@ -22,6 +22,13 @@ export function createDemoIdentity(energyRepository) {
       throw new UnauthorizedError(
         'DEMO_IDENTITY_INVALID',
         'The demo participant in the request does not exist.',
+      );
+    }
+    if (participant.isActive === false || participant.isActive === 0) {
+      throw new AppError(
+        403,
+        'ACCOUNT_INACTIVE',
+        'This account has been deactivated by an operator.',
       );
     }
     req.actor = participant;

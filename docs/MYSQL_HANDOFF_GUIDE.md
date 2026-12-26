@@ -71,10 +71,12 @@ Both statements must fail with:
 
 ## 5. Verify in the UI
 
-Start the backend and frontend, then open `http://localhost:5173/dashboard`.
+Start the backend and frontend, then open `http://localhost:5173/login`.
 Check the top navigation bar readiness pill:
-- **Mock mode:** `DATA: MOCK · READY`
-- **Live MySQL 8.4:** `DATA: MYSQL 8.4 · CONNECTED`
+- **Mock mode:** `Mock API`
+- **Live MySQL 8.4:** `MySQL Live`
+
+> **Note:** Before testing `PATCH /api/zones/:id/status` in MySQL mode, add `GRANT UPDATE ON solargrid_ledger.microgrid_zones` to `'solargrid_app'` (see `README.md` → *Deferred Database Tasks*).
 
 ## Resetting the Database
 

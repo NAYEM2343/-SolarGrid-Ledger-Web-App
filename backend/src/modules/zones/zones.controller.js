@@ -18,7 +18,10 @@ export function createZonesController(service) {
     async updateStatus(req, res) {
       const { value: id, error } = parseIdParam(req.params.id);
       if (error) throw new ValidationError([error]);
-      const gridStatus = req.body?.gridStatus;
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        throw new ValidationError([{ field: 'body', message: 'Request body must be a JSON object.' }]);
+      }
+      const gridStatus = req.body.gridStatus;
       if (typeof gridStatus !== 'string' || !GRID_STATUSES.includes(gridStatus)) {
         throw new ValidationError([
           { field: 'gridStatus', message: `Must be one of: ${GRID_STATUSES.join(', ')}.` },

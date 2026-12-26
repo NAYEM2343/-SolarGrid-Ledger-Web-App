@@ -64,18 +64,31 @@ export function createReportingSourceFromRepositories({
         Promise.resolve(tradeStore.read((tx) => tx.ledger.forActor(null))),
       ]);
       const zoneByParticipant = new Map(participants.map((p) => [p.id, p.zoneId]));
-      return rawEntries.map((e) => ({
-        id: e.id,
-        listingId: e.listingId,
-        sellerId: e.sellerId,
-        buyerId: e.buyerId,
-        zoneId: e.zoneId ?? zoneByParticipant.get(e.sellerId) ?? null,
-        quantityKwh: e.quantityKwh,
-        pricePerKwh: e.pricePerKwh,
-        totalAmount: e.totalCredits ?? e.totalAmount ?? 0,
-        status: e.status ?? 'completed',
-        executedAt: e.createdAt ?? e.executedAt,
-      }));
+      const reversedIds = new Set(
+        rawEntries
+          .filter((e) => e.entryType === 'REVERSAL' && e.reversesLedgerId != null)
+          .map((e) => String(e.reversesLedgerId)),
+      );
+      return rawEntries.map((e) => {
+        const effectiveStatus =
+          e.entryType === 'REVERSAL'
+            ? 'reversal'
+            : reversedIds.has(String(e.id))
+              ? 'reversed'
+              : e.status ?? 'completed';
+        return {
+          id: e.id,
+          listingId: e.listingId,
+          sellerId: e.sellerId,
+          buyerId: e.buyerId,
+          zoneId: e.zoneId ?? zoneByParticipant.get(e.sellerId) ?? null,
+          quantityKwh: e.quantityKwh,
+          pricePerKwh: e.pricePerKwh,
+          totalAmount: e.totalCredits ?? e.totalAmount ?? 0,
+          status: effectiveStatus,
+          executedAt: e.createdAt ?? e.executedAt,
+        };
+      });
     },
   };
 }

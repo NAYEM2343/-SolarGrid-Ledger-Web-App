@@ -58,10 +58,17 @@ export function createReadingsService(repository) {
 
     // Zone and verification status are derived on the server: the zone comes
     // from the participant's record, and every new reading starts unverified.
-    // When req.actor is supplied: normal users (prosumer/consumer) may only log
-    // readings for themselves; operators may log for any non-operator.
+    // Defense in depth: require an active actor; residents (prosumer/consumer)
+    // may only log readings for themselves; operators may log for any active
+    // non-operator.
     async createReading(input, actor = null) {
-      if (actor && (actor.role === 'prosumer' || actor.role === 'consumer')) {
+      if (!actor) {
+        throw new UnauthorizedError();
+      }
+      if (actor.isActive === false || actor.isActive === 0) {
+        throw new AppError(403, 'ACCOUNT_INACTIVE', 'This account has been deactivated by an operator.');
+      }
+      if (actor.role === 'prosumer' || actor.role === 'consumer') {
         if (Number(input.participantId) !== Number(actor.id)) {
           throw new AppError(
             403,
@@ -71,14 +78,27 @@ export function createReadingsService(repository) {
         }
       }
 
-      const participant = await repository.getParticipantById(input.participantId);
+      const participantId =
+        actor.role === 'prosumer' || actor.role === 'consumer'
+          ? Number(actor.id)
+          : input.participantId;
+
+      const participant = await repository.getParticipantById(participantId);
       if (!participant) {
         throw new ValidationError([
           { field: 'participantId', message: 'No participant exists with this ID.' },
         ]);
       }
 
-      if (actor && actor.role === 'operator' && participant.role === 'operator') {
+      if (participant.isActive === false || participant.isActive === 0) {
+        throw new AppError(
+          403,
+          'ACCOUNT_INACTIVE',
+          'Cannot submit meter readings for a deactivated account.',
+        );
+      }
+
+      if (actor.role === 'operator' && participant.role === 'operator') {
         throw new AppError(
           403,
           'OPERATOR_NO_METER',
@@ -86,7 +106,7 @@ export function createReadingsService(repository) {
         );
       }
 
-      if (await repository.readingExists(input.participantId, input.recordedAt)) {
+      if (await repository.readingExists(participantId, input.recordedAt)) {
         throw new ConflictError(
           'A reading for this participant at this time already exists.',
           [{ field: 'recordedAt', message: 'Duplicate reading time for this participant.' }],
@@ -95,6 +115,7 @@ export function createReadingsService(repository) {
 
       const reading = await repository.createReading({
         ...input,
+        participantId,
         verificationStatus: 'unverified',
       });
 

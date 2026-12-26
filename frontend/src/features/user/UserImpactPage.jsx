@@ -1,29 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { api, money, num, toList } from '../../services/liveApi.js';
+import { api, credits, fetchAllParticipantReadings, num, toList } from '../../services/liveApi.js';
 import { useSession } from '../../services/session.jsx';
+import { ActivityIcon, LeafIcon, SunIcon, TrendingUpIcon } from '../../components/common/AppIcons.jsx';
 import BlurText from '../../components/motion/BlurText.jsx';
-import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
 import CountUp from '../../components/motion/CountUp.jsx';
+import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
 
 export default function UserImpactPage() {
   const { actor, actorId, zoneName } = useSession();
   const [myReadings, setMyReadings] = useState([]);
   const [zoneRows, setZoneRows] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
     if (!actorId) return;
+    setLoading(true);
     try {
-      const [rRes, zRes] = await Promise.all([
-        api.readings({ participantId: actorId, status: 'verified', limit: 100 }),
+      const [allVerified, zRes] = await Promise.all([
+        fetchAllParticipantReadings(actorId, { status: 'verified' }),
         api.analytics('zones', {}, actorId),
       ]);
-      setMyReadings(toList(rRes));
+      setMyReadings(allVerified);
       setZoneRows(toList(zRes));
       setErr('');
     } catch (e) {
       setErr(e.message);
+    } finally {
+      setLoading(false);
     }
   }, [actorId]);
 
@@ -31,6 +36,8 @@ export default function UserImpactPage() {
     load();
   }, [load]);
 
+  const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
+  const actorZoneName = actor?.zone?.name ?? zoneName(actorZoneId);
   const myGen = myReadings.reduce((a, r) => a + num(r.generatedKwh), 0);
   const myCo2 = myGen * 0.45;
   const gridGen = zoneRows.reduce((a, z) => a + num(z.generatedKwh), 0);
@@ -40,99 +47,142 @@ export default function UserImpactPage() {
 
   return (
     <div className="page-stack">
-      <div className="hero-head">
+      <header className="hero-head">
         <div>
-          <span className="eyebrow">
-            {actor ? `${zoneName(actor.zoneId)} · Clean Energy Impact` : 'Clean Energy Impact'}
-          </span>
-          <BlurText text="Your carbon & neighborhood impact" />
+          <BlurText text="Clean energy & carbon impact" />
+          <div className="header-meta-row">
+            <span className="header-meta-text">
+              {actor ? `${actor.name} · ${actorZoneName}` : 'Resident Portal'}
+            </span>
+            <span className="header-meta-text">
+              All figures use verified readings only · CO₂ offset is an estimate (0.45 kg / kWh)
+            </span>
+          </div>
         </div>
-      </div>
+      </header>
 
       {err && <p className="msg-err" role="alert">{err}</p>}
 
-      <div className="bento-kpis">
-        <SpotlightCard spotlightColor="rgba(16, 185, 129, 0.2)">
-          <span className="kpi-label">My CO₂ Offset (Est.)</span>
+      <section className="bento-kpis" aria-label="Environmental impact summary">
+        <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+          <div className="kpi-head">
+            <span className="kpi-label">My CO₂ Offset (Est.)</span>
+            <span className="kpi-icon is-emerald"><LeafIcon size={16} /></span>
+          </div>
           <div className="kpi-val emerald"><CountUp value={myCo2} decimals={1} suffix=" kg" /></div>
+          <span className="kpi-sub">All {myReadings.length} verified readings</span>
         </SpotlightCard>
-        <SpotlightCard spotlightColor="rgba(245, 158, 11, 0.18)">
-          <span className="kpi-label">My Verified Generation</span>
+
+        <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.14)">
+          <div className="kpi-head">
+            <span className="kpi-label">My Verified Generation</span>
+            <span className="kpi-icon is-amber"><SunIcon size={16} /></span>
+          </div>
           <div className="kpi-val amber"><CountUp value={myGen} decimals={1} suffix=" kWh" /></div>
+          <span className="kpi-sub">Lifetime verified output</span>
         </SpotlightCard>
-        <SpotlightCard spotlightColor="rgba(56, 189, 248, 0.16)">
-          <span className="kpi-label">Neighborhood CO₂ Offset</span>
+
+        <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.14)">
+          <div className="kpi-head">
+            <span className="kpi-label">Neighborhood CO₂ Offset</span>
+            <span className="kpi-icon is-cyan"><ActivityIcon size={16} /></span>
+          </div>
           <div className="kpi-val cyan"><CountUp value={gridCo2} decimals={1} suffix=" kg" /></div>
+          <span className="kpi-sub">Default 30-day window</span>
         </SpotlightCard>
-        <SpotlightCard spotlightColor="rgba(16, 185, 129, 0.16)">
-          <span className="kpi-label">My Share of Grid Solar</span>
+
+        <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+          <div className="kpi-head">
+            <span className="kpi-label">My Share of Grid Solar</span>
+            <span className="kpi-icon is-emerald"><TrendingUpIcon size={16} /></span>
+          </div>
           <div className="kpi-val"><CountUp value={sharePct} decimals={1} suffix="%" /></div>
+          <span className="kpi-sub">Personal verified ÷ 30-day grid</span>
         </SpotlightCard>
-      </div>
+      </section>
 
       <SpotlightCard className="section-card">
         <div className="section-head">
-          <h2>Neighborhood Solar Generation</h2>
-          <span className="muted-text mono">Est. 0.45 kg CO₂ offset / kWh</span>
+          <div>
+            <h2>Neighborhood Solar Generation</h2>
+            <p>Verified output by zone in the default 30-day UTC reporting window.</p>
+          </div>
+          <span className="badge info">0.45 kg CO₂ / kWh est.</span>
         </div>
-        <div className="meter-stack">
-          {zoneRows.map((z, i) => {
-            const g = num(z.generatedKwh);
-            const isMine = Number(z.zoneId) === Number(actor?.zoneId);
-            return (
-              <div className="meter-row" key={z.zoneId ?? z.zoneName}>
-                <div className="meter-head">
-                  <span>
-                    {z.zoneName}{' '}
-                    {isMine && <span className="badge info">Your Zone</span>}
-                  </span>
-                  <strong className="mono">
-                    {g.toFixed(1)} kWh · {(g * 0.45).toFixed(1)} kg CO₂
-                  </strong>
+
+        {loading ? (
+          <div className="loading-bar">Loading zone impact…</div>
+        ) : !zoneRows.length ? (
+          <div className="empty-state">
+            <strong>No zone generation recorded</strong>
+            <span>Verified readings in the last 30 UTC days will appear here.</span>
+          </div>
+        ) : (
+          <div className="meter-stack">
+            {zoneRows.map((z, i) => {
+              const g = num(z.generatedKwh);
+              const isMine = Number(z.zoneId) === Number(actorZoneId);
+              return (
+                <div className="meter-row" key={z.zoneId ?? z.zoneName}>
+                  <div className="meter-head">
+                    <span>
+                      <strong>{z.zoneName}</strong>{' '}
+                      {isMine && <span className="badge info">Your Zone</span>}
+                    </span>
+                    <strong className="mono">
+                      {g.toFixed(1)} kWh · {(g * 0.45).toFixed(1)} kg CO₂
+                    </strong>
+                  </div>
+                  <div className="meter-track">
+                    <motion.div
+                      className="meter-fill"
+                      initial={{ scaleX: 0 }}
+                      whileInView={{ scaleX: Math.max(0.02, g / topZoneGen) }}
+                      viewport={{ once: true }}
+                      transition={{ duration: 0.55, delay: i * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </div>
                 </div>
-                <div className="meter-track">
-                  <motion.div
-                    className="meter-fill"
-                    initial={{ scaleX: 0 }}
-                    whileInView={{ scaleX: Math.max(0.03, g / topZoneGen) }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.65, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-          {!zoneRows.length && (
-            <p className="muted-cell">No verified zone generation recorded in the default 30-day window.</p>
-          )}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </SpotlightCard>
 
       <SpotlightCard className="section-card">
-        <h2>Neighborhood Trading Snapshot</h2>
+        <div className="section-head">
+          <h2>Neighborhood Trading Snapshot</h2>
+        </div>
         <div className="table-scroll">
           <table>
+            <caption className="sr-only">Neighborhood trading snapshot by zone</caption>
             <thead>
               <tr>
-                <th>Zone</th>
-                <th>Generated kWh</th>
-                <th>Surplus kWh</th>
-                <th>Trades</th>
-                <th>Settled (৳)</th>
+                <th scope="col">Zone</th>
+                <th scope="col" className="num">Generated (kWh)</th>
+                <th scope="col" className="num">Surplus (kWh)</th>
+                <th scope="col" className="num">Trades</th>
+                <th scope="col" className="num">Settled (SC)</th>
               </tr>
             </thead>
             <tbody>
-              {zoneRows.map((z) => (
-                <tr key={z.zoneId}>
-                  <td><strong>{z.zoneName}</strong></td>
-                  <td className="mono">{num(z.generatedKwh).toFixed(1)}</td>
-                  <td className="mono">{num(z.surplusKwh).toFixed(1)}</td>
-                  <td className="mono">{num(z.tradeCount)}</td>
-                  <td className="mono amber">{money(z.settlementAmount)}</td>
-                </tr>
-              ))}
-              {!zoneRows.length && (
-                <tr><td colSpan="5" className="muted-cell">No neighborhood trading data in this window.</td></tr>
+              {loading && (
+                <tr><td colSpan="5" className="loading-bar">Loading trading snapshot…</td></tr>
+              )}
+              {!loading &&
+                zoneRows.map((z) => (
+                  <tr key={z.zoneId}>
+                    <td><strong>{z.zoneName}</strong></td>
+                    <td className="mono num">{num(z.generatedKwh).toFixed(1)}</td>
+                    <td className={`mono num ${num(z.surplusKwh) >= 0 ? 'emerald' : 'rose'}`}>
+                      {num(z.surplusKwh).toFixed(1)}
+                    </td>
+                    <td className="mono num">{num(z.tradeCount)}</td>
+                    <td className="mono num amber">{credits(z.settlementAmount)}</td>
+                  </tr>
+                ))}
+              {!loading && !zoneRows.length && (
+                <tr><td colSpan="5" className="empty-state">No neighborhood trading data in this window.</td></tr>
               )}
             </tbody>
           </table>

@@ -119,10 +119,19 @@ describe('POST /api/readings', () => {
     consumedKwh: 6.25,
     batteryStateOfChargePct: 62,
   };
+  const postAs = (app, actorId = '4') =>
+    request(app).post('/api/readings').set(DEMO_IDENTITY_HEADER, actorId);
+
+  it('rejects anonymous meter submissions with 401 DEMO_IDENTITY_REQUIRED', async () => {
+    const { app } = makeApp();
+    const res = await request(app).post('/api/readings').send(valid);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('DEMO_IDENTITY_REQUIRED');
+  });
 
   it('creates a reading, deriving zone, net and status on the server', async () => {
     const { app } = makeApp();
-    const res = await request(app).post('/api/readings').send(valid);
+    const res = await postAs(app, '4').send(valid);
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -147,9 +156,17 @@ describe('POST /api/readings', () => {
     });
   });
 
+  it('derives participantId from req.actor when omitted by a resident', async () => {
+    const { app } = makeApp();
+    const { participantId: _omitted, ...body } = valid;
+    const res = await postAs(app, '4').send(body);
+    expect(res.status).toBe(201);
+    expect(res.body.data.participantId).toBe(4);
+  });
+
   it('is reflected in later summaries', async () => {
     const { app } = makeApp();
-    await request(app).post('/api/readings').send(valid).expect(201);
+    await postAs(app, '4').send(valid).expect(201);
     const { data } = (await request(app).get('/api/zones/summary?zoneId=2')).body;
     expect(data.totals).toMatchObject({ generatedKwh: 37.5, consumedKwh: 23.75, readingCount: 3 });
   });
@@ -157,17 +174,17 @@ describe('POST /api/readings', () => {
   it('normalises offsets to UTC and treats battery as optional', async () => {
     const { app } = makeApp();
     const { batteryStateOfChargePct, ...withoutBattery } = valid;
-    const res = await request(app)
-      .post('/api/readings')
-      .send({ ...withoutBattery, recordedAt: '2026-12-18T18:00:00+06:00' });
+    const res = await postAs(app, '4').send({ ...withoutBattery, recordedAt: '2026-12-18T18:00:00+06:00' });
     expect(res.status).toBe(201);
     expect(res.body.data.recordedAt).toBe('2026-12-18T12:00:00.000Z');
     expect(res.body.data.batteryStateOfChargePct).toBeNull();
   });
 
-  it('reports every missing required field', async () => {
-    const { app } = makeApp();
-    const res = await request(app).post('/api/readings').send({});
+  it('reports every missing required field (operator must supply participantId)', async () => {
+    const seed = buildFixture();
+    seed.participants.push({ id: 6, name: 'Grid Op', role: 'operator', zoneId: 1 });
+    const { app } = makeApp({ repository: createMockEnergyRepository({ seed }) });
+    const res = await postAs(app, '6').send({});
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
     expect(res.body.error.details.map((d) => d.field).sort()).toEqual([
@@ -185,6 +202,7 @@ describe('POST /api/readings', () => {
     ['energy above the per-reading maximum', { generatedKwh: 10001 }, 'generatedKwh'],
     ['battery above 100', { batteryStateOfChargePct: 101 }, 'batteryStateOfChargePct'],
     ['battery below 0', { batteryStateOfChargePct: -5 }, 'batteryStateOfChargePct'],
+    ['battery with more than 2 decimals', { batteryStateOfChargePct: 50.123 }, 'batteryStateOfChargePct'],
     ['timestamp without a time zone', { recordedAt: '2026-12-18T18:00:00' }, 'recordedAt'],
     ['impossible calendar date', { recordedAt: '2026-02-30T10:00:00Z' }, 'recordedAt'],
     ['timestamp in the future', { recordedAt: '2026-12-20T00:00:00Z' }, 'recordedAt'],
@@ -196,8 +214,10 @@ describe('POST /api/readings', () => {
   ];
 
   it.each(badBodies)('rejects %s', async (_label, patch, field) => {
-    const { app } = makeApp();
-    const res = await request(app).post('/api/readings').send({ ...valid, ...patch });
+    const seed = buildFixture();
+    seed.participants.push({ id: 6, name: 'Grid Op', role: 'operator', zoneId: 1 });
+    const { app } = makeApp({ repository: createMockEnergyRepository({ seed }) });
+    const res = await postAs(app, '6').send({ ...valid, ...patch });
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -206,15 +226,14 @@ describe('POST /api/readings', () => {
 
   it('rejects a body that is not a JSON object', async () => {
     const { app } = makeApp();
-    const res = await request(app).post('/api/readings').send([1, 2, 3]);
+    const res = await postAs(app, '4').send([1, 2, 3]);
     expect(res.status).toBe(400);
     expect(res.body.error.details[0].field).toBe('body');
   });
 
   it('rejects malformed JSON with its own error code', async () => {
     const { app } = makeApp();
-    const res = await request(app)
-      .post('/api/readings')
+    const res = await postAs(app, '4')
       .set('Content-Type', 'application/json')
       .send('{"participantId": ');
     expect(res.status).toBe(400);
@@ -223,8 +242,8 @@ describe('POST /api/readings', () => {
 
   it('returns 409 for a duplicate participant and time', async () => {
     const { app } = makeApp();
-    await request(app).post('/api/readings').send(valid).expect(201);
-    const res = await request(app).post('/api/readings').send(valid);
+    await postAs(app, '4').send(valid).expect(201);
+    const res = await postAs(app, '4').send(valid);
     expect(res.status).toBe(409);
     expect(res.body).toEqual({
       success: false,

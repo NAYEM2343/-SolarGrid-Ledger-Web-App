@@ -16,7 +16,10 @@ export function createParticipantsController(service) {
     async updateStatus(req, res) {
       const { value: id, error } = parseIdParam(req.params.id);
       if (error) throw new ValidationError([error]);
-      const raw = req.body?.isActive;
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        throw new ValidationError([{ field: 'body', message: 'Request body must be a JSON object.' }]);
+      }
+      const raw = req.body.isActive;
       let isActive;
       if (typeof raw === 'boolean') isActive = raw;
       else if (raw === 0 || raw === 1) isActive = Boolean(raw);

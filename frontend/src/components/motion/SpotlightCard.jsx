@@ -1,17 +1,18 @@
 import { forwardRef, useRef } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 
-/* React Bits SpotlightCard + 21st.dev Bento Glass Card */
+/* Subtle pointer-aware surface card for key panels & Bento KPIs */
 const SpotlightCard = forwardRef(function SpotlightCard(
   {
     children,
     className = '',
-    spotlightColor = 'rgba(245, 158, 11, 0.16)',
+    spotlightColor = 'rgba(245, 158, 11, 0.12)',
     as = 'div',
     ...motionProps
   },
   forwardedRef,
 ) {
+  const still = useReducedMotion();
   const localRef = useRef(null);
   const Comp = motion[as] || motion.div;
 
@@ -22,6 +23,7 @@ const SpotlightCard = forwardRef(function SpotlightCard(
   };
 
   const onMove = (e) => {
+    if (still) return;
     const el = localRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -37,7 +39,7 @@ const SpotlightCard = forwardRef(function SpotlightCard(
       className={`spot-card ${className}`}
       {...motionProps}
     >
-      <div className="spot-glow" aria-hidden="true" />
+      {!still && <div className="spot-glow" aria-hidden="true" />}
       <div className="spot-inner">{children}</div>
     </Comp>
   );

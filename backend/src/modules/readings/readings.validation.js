@@ -81,7 +81,10 @@ function requiredKwh(body, field, errors) {
 }
 
 // POST /api/readings body. `now` is injected so tests control the clock.
-export function parseCreateReadingBody(body, now) {
+// When `actor` is a resident (prosumer/consumer), participantId may be omitted
+// and defaults to actor.id; supplying a different valid id is rejected in the
+// service with 403 OWNERSHIP_REQUIRED.
+export function parseCreateReadingBody(body, now, actor = null) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new ValidationError([{ field: 'body', message: 'Request body must be a JSON object.' }]);
   }
@@ -96,9 +99,14 @@ export function parseCreateReadingBody(body, now) {
     }
   }
 
+  const isResident = actor && (actor.role === 'prosumer' || actor.role === 'consumer');
   let participantId;
   if (body.participantId === undefined || body.participantId === null) {
-    errors.push({ field: 'participantId', message: 'Required.' });
+    if (isResident) {
+      participantId = Number(actor.id);
+    } else {
+      errors.push({ field: 'participantId', message: 'Required.' });
+    }
   } else if (!Number.isSafeInteger(body.participantId) || body.participantId < 1) {
     errors.push({ field: 'participantId', message: 'Must be a positive whole number.' });
   } else {
@@ -134,6 +142,11 @@ export function parseCreateReadingBody(body, now) {
       errors.push({
         field: 'batteryStateOfChargePct',
         message: 'Must be a number from 0 to 100 (percent), or omitted.',
+      });
+    } else if (Math.abs(battery * 100 - Math.round(battery * 100)) > 1e-6) {
+      errors.push({
+        field: 'batteryStateOfChargePct',
+        message: 'Use at most 2 decimal places.',
       });
     } else {
       batteryStateOfChargePct = battery;

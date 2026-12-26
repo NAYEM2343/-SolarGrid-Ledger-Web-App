@@ -56,6 +56,10 @@ export function createTradeService({
       throw E.listingUnavailable('expired');
     }
     if (String(listing.sellerId) === String(actor.id)) throw E.selfTrade();
+    const seller = participants.get(listing.sellerId);
+    if (seller && (seller.isActive === false || seller.isActive === 0)) {
+      throw E.listingUnavailable('seller account suspended');
+    }
     const remainingMilli = toMilliKwh(listing.remainingKwh);
     if (remainingMilli <= 0) throw E.listingUnavailable('sold out');
     if (milli > remainingMilli) {
@@ -79,8 +83,12 @@ export function createTradeService({
 
   const requireActor = (a) => {
     if (!a || !a.id) throw E.unauthenticated();
+    if (a.isActive === false || a.isActive === 0) {
+      throw new TradeError('ACCOUNT_INACTIVE', 403, 'This account has been deactivated by an operator.');
+    }
   };
 
+  const zoneIdOf = (id) => participants.get(id)?.zoneId ?? null;
   const tradeView = (t) => ({
     tradeId: t.id,
     listingId: t.listingId,
@@ -88,6 +96,7 @@ export function createTradeService({
     buyerName: t.buyerName,
     sellerId: t.sellerId,
     sellerName: t.sellerName,
+    zoneId: t.zoneId ?? zoneIdOf(t.sellerId),
     quantityKwh: t.quantityKwh,
     pricePerKwh: t.pricePerKwh,
     totalCredits: t.totalCredits,
@@ -118,7 +127,7 @@ export function createTradeService({
     const now = clock();
     return store.read((tx) => {
       const listing = tx.listings.get(listingId);
-      const { quantityKwh, totalCredits } = evaluate(listing, actor, milli, now);
+      const { remainingMilli, quantityKwh, totalCredits } = evaluate(listing, actor, milli, now);
       const buyerBalance = tx.wallets ? tx.wallets.get(actor.id) : null;
       return {
         listingId,
@@ -128,6 +137,7 @@ export function createTradeService({
         pricePerKwh: listing.pricePerKwh,
         totalCredits,
         unit: PRICE_UNIT,
+        remainingAfterKwh: fromMilliKwh(remainingMilli - milli),
         buyerBalance: buyerBalance !== null ? buyerBalance : undefined,
         projectedBalance:
           buyerBalance !== null ? (toCents(buyerBalance) - toCents(totalCredits)) / 100 : undefined,
@@ -181,6 +191,7 @@ export function createTradeService({
         buyerName: actor.name ?? nameOf(actor.id),
         sellerId: listing.sellerId,
         sellerName: nameOf(listing.sellerId),
+        zoneId: zoneIdOf(listing.sellerId),
         quantityKwh,
         pricePerKwh: listing.pricePerKwh,
         totalCredits,
@@ -255,6 +266,7 @@ export function createTradeService({
         buyerName: original.buyerName,
         sellerId: original.sellerId,
         sellerName: original.sellerName,
+        zoneId: original.zoneId ?? zoneIdOf(original.sellerId),
         quantityKwh: original.quantityKwh,
         pricePerKwh: original.pricePerKwh,
         totalCredits: original.totalCredits,

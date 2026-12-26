@@ -1,8 +1,22 @@
 import { Router } from 'express';
+import { ValidationError } from '../../shared/errors.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const int = (v) => (v === undefined ? undefined : /^\d+$/.test(String(v)) ? Number(v) : NaN);
+const parseOptionalNonNegativeInt = (raw, field, { allowZero = false, max = 1_000_000 } = {}) => {
+  if (raw === undefined || raw === '') return undefined;
+  const text = String(raw).trim();
+  const pattern = allowZero ? /^(0|[1-9]\d*)$/ : /^[1-9]\d*$/;
+  if (!pattern.test(text) || !Number.isSafeInteger(Number(text)) || Number(text) > max) {
+    throw new ValidationError([
+      {
+        field,
+        message: `Must be a whole number between ${allowZero ? 0 : 1} and ${max}.`,
+      },
+    ]);
+  }
+  return Number(text);
+};
 
 /**
  * Mount: app.use('/api/trades', createTradesRouter({ tradeService, meta }));
@@ -45,8 +59,8 @@ export function createTradesRouter({ tradeService, sourceMeta = () => ({}) }) {
     wrap(async (req, res) => {
       const result = await tradeService.listTrades(req.actor, {
         role: req.query.role,
-        limit: int(req.query.limit),
-        offset: int(req.query.offset),
+        limit: parseOptionalNonNegativeInt(req.query.limit, 'limit', { max: 200 }),
+        offset: parseOptionalNonNegativeInt(req.query.offset, 'offset', { allowZero: true }),
       });
       sendSuccess(res, {
         data: result.trades,
@@ -81,8 +95,8 @@ export function createLedgerRouter({ tradeService, sourceMeta = () => ({}) }) {
     '/',
     wrap(async (req, res) => {
       const result = await tradeService.listLedger(req.actor, {
-        limit: int(req.query.limit),
-        offset: int(req.query.offset),
+        limit: parseOptionalNonNegativeInt(req.query.limit, 'limit', { max: 200 }),
+        offset: parseOptionalNonNegativeInt(req.query.offset, 'offset', { allowZero: true }),
       });
       sendSuccess(res, {
         data: { entries: result.entries, summary: result.summary },

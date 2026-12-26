@@ -31,7 +31,8 @@ function writeStoredSession(session) {
   }
 }
 
-const SessionCtx = createContext();
+export const SessionContext = createContext();
+const SessionCtx = SessionContext;
 export const useSession = () => useContext(SessionCtx);
 
 export function SessionProvider({ children }) {
@@ -52,7 +53,10 @@ export function SessionProvider({ children }) {
         api.participants({ limit: 100 }),
         api.zones(),
       ]);
-      const pList = toList(pRes);
+      const pList = toList(pRes).map((p) => ({
+        ...p,
+        zoneId: p.zoneId ?? p.zone?.id ?? null,
+      }));
       setHealth(h || { status: 'ok', dataSource: 'mock' });
       setParticipants(pList);
       setZones(toList(zRes));
@@ -120,7 +124,9 @@ export function SessionProvider({ children }) {
 
       // Refresh directory & capacity immediately so top bar balances and zones stay fresh.
       await Promise.all([
-        api.participants({ limit: 100 }).then((r) => setParticipants(toList(r))).catch(() => {}),
+        api.participants({ limit: 100 })
+          .then((r) => setParticipants(toList(r).map((p) => ({ ...p, zoneId: p.zoneId ?? p.zone?.id ?? null }))))
+          .catch(() => {}),
         api.zones().then((r) => setZones(toList(r))).catch(() => {}),
         refreshCapacity(nextId),
       ]);
@@ -139,7 +145,10 @@ export function SessionProvider({ children }) {
 
   const actor = actorId ? participants.find((p) => Number(p.id) === Number(actorId)) || null : null;
   const isAuthenticated = Boolean(actor && portal && actor.isActive !== false);
-  const zoneName = (id) => zones.find((z) => Number(z.id) === Number(id))?.name || `Zone #${id}`;
+  const zoneName = (id) => {
+    if (id === null || id === undefined || id === '') return 'Unknown zone';
+    return zones.find((z) => Number(z.id) === Number(id))?.name || `Zone #${id}`;
+  };
 
   return (
     <SessionCtx.Provider

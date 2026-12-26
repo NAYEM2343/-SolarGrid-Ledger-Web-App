@@ -97,6 +97,7 @@ describe(`Repository Contract Suite (${mode})`, () => {
 
       const created = await request(app)
         .post('/api/readings')
+        .set(DEMO_IDENTITY_HEADER, '1')
         .send({
           participantId: 1,
           recordedAt: '2026-12-19T18:00:00Z',
@@ -147,6 +148,7 @@ describe(`Repository Contract Suite (${mode})`, () => {
       // Create another unverified reading, block non-owner non-operator delete, allow operator delete
       const created2 = await request(app)
         .post('/api/readings')
+        .set(DEMO_IDENTITY_HEADER, '1')
         .send({
           participantId: 1,
           recordedAt: '2026-12-20T06:00:00Z',

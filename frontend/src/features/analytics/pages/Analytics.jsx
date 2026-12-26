@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { api, money, num, toList } from '../../../services/liveApi.js';
+import { api, credits, num, toList } from '../../../services/liveApi.js';
 import { useSession } from '../../../services/session.jsx';
+import { EnergyTimeChart, TradeVolumeChart } from '../components/AnalyticsCharts.jsx';
 import BlurText from '../../../components/motion/BlurText.jsx';
-import SpotlightCard from '../../../components/motion/SpotlightCard.jsx';
 import CountUp from '../../../components/motion/CountUp.jsx';
 import MagneticTabs from '../../../components/motion/MagneticTabs.jsx';
+import SpotlightCard from '../../../components/motion/SpotlightCard.jsx';
 
 function AnimatedMeters({ rows, unit }) {
   const top = Math.max(1, ...rows.map((r) => Math.abs(r[1])));
@@ -14,16 +15,16 @@ function AnimatedMeters({ rows, unit }) {
       {rows.map(([label, v], i) => (
         <div className="meter-row" key={label}>
           <div className="meter-head">
-            <span>{label}</span>
+            <span className="mono">{label}</span>
             <strong className="mono">{v.toFixed(1)} {unit}</strong>
           </div>
           <div className="meter-track">
             <motion.div
               className="meter-fill"
               initial={{ scaleX: 0 }}
-              whileInView={{ scaleX: Math.max(0.03, Math.abs(v) / top) }}
+              whileInView={{ scaleX: Math.max(0.02, Math.abs(v) / top) }}
               viewport={{ once: true }}
-              transition={{ duration: 0.7, delay: Math.min(i, 6) * 0.06, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.55, delay: Math.min(i, 6) * 0.04, ease: [0.22, 1, 0.36, 1] }}
             />
           </div>
         </div>
@@ -33,43 +34,52 @@ function AnimatedMeters({ rows, unit }) {
 }
 
 export default function Analytics() {
-  const { actorId } = useSession();
+  const { actorId, zones } = useSession();
   const [groupBy, setGroupBy] = useState('day');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [zoneId, setZoneId] = useState('');
+
+  const [energyData, setEnergyData] = useState(null);
+  const [tradesData, setTradesData] = useState(null);
   const [zoneRows, setZoneRows] = useState([]);
   const [partRows, setPartRows] = useState([]);
   const [activity, setActivity] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
-    const q = { groupBy, from, to };
+    setLoading(true);
+    const q = { groupBy, from, to, zoneId };
     try {
-      const [z, p, a] = await Promise.all([
-        api.analytics('zones', q, actorId),
-        api.analytics('participants', { ...q, limit: 15 }, actorId),
+      const [e, t, z, p, a] = await Promise.all([
+        api.analytics('energy', q, actorId),
+        api.analytics('trades', q, actorId),
+        api.analytics('zones', { from, to }, actorId),
+        api.analytics('participants', { from, to, zoneId, limit: 15 }, actorId),
         api.analytics('activity', q, actorId),
       ]);
+      setEnergyData(e);
+      setTradesData(t);
       setZoneRows(toList(z));
       setPartRows(toList(p));
+
       const tradeStatuses = Array.isArray(a?.tradeStatusSummary) ? a.tradeStatusSummary : [];
-      const completedCount =
-        tradeStatuses.find((s) => s.status === 'completed')?.tradeCount ??
-        num(a?.totals?.completedTrades ?? a?.totals?.tradesCompleted);
-      const reversalCount =
-        tradeStatuses.find((s) => s.status === 'reversal')?.tradeCount ??
-        tradeStatuses.find((s) => s.status === 'reversed')?.tradeCount ??
-        num(a?.totals?.reversedTrades ?? a?.totals?.reversals);
+      const countOf = (st) => num(tradeStatuses.find((s) => s.status === st)?.tradeCount);
       setActivity({
-        listingsCreated: num(a?.totals?.listingsCreated ?? a?.summary?.totalListings),
-        completedTrades: num(completedCount),
-        reversedTrades: num(reversalCount),
+        listingsCreated: num(a?.totals?.listingsCreated),
+        completedTrades: countOf('completed'),
+        reversedTrades: countOf('reversed'),
+        reversalRows: countOf('reversal'),
+        disputedTrades: countOf('disputed'),
       });
       setErr('');
-    } catch (e) {
-      setErr(e.message);
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setLoading(false);
     }
-  }, [groupBy, from, to, actorId]);
+  }, [groupBy, from, to, zoneId, actorId]);
 
   useEffect(() => {
     load();
@@ -77,18 +87,28 @@ export default function Analytics() {
 
   const surplusBars = partRows
     .map((p) => [
-      p.participantRef ?? p.displayName ?? p.alias ?? p.fullName ?? `Participant #${p.participantId ?? p.id}`,
-      num(p.surplusKwh ?? p.netKwh ?? p.net_kwh ?? num(p.generatedKwh) - num(p.consumedKwh)),
+      p.participantRef ?? p.alias ?? `Participant #${p.participantId ?? p.id}`,
+      num(p.surplusKwh ?? num(p.generatedKwh) - num(p.consumedKwh)),
     ])
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1]);
 
+  const totalCompare = Math.max(
+    1,
+    (activity?.completedTrades ?? 0) + (activity?.reversedTrades ?? 0) + (activity?.disputedTrades ?? 0),
+  );
+
   return (
     <div className="page-stack">
-      <div className="hero-head">
+      <header className="hero-head">
         <div>
-          <span className="eyebrow">Relational SQL Aggregations & Reports</span>
-          <BlurText text="Microgrid analytics & impact" />
+          <BlurText text="Microgrid analytics & reports" />
+          <div className="header-meta-row">
+            <span className="header-meta-text">
+              Grouped by <strong className="cyan">{groupBy}</strong> · UTC window
+              {from || to ? ` (${from || 'auto'} to ${to || 'today'})` : ' (default last 30 days)'}
+            </span>
+          </div>
         </div>
         <MagneticTabs
           layoutId="analytics-group"
@@ -100,83 +120,207 @@ export default function Analytics() {
             { value: 'month', label: 'Monthly' },
           ]}
         />
-      </div>
+      </header>
 
-      <SpotlightCard className="section-card">
-        <div className="filter-row">
+      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <div className="filter-grid">
           <label>
-            From
+            From (UTC)
             <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label>
-            To
+            To (UTC)
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
+          <label>
+            Zone Filter
+            <select value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
+              <option value="">All zones</option>
+              {zones.map((z) => (
+                <option key={z.id} value={z.id}>{z.name}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => { setFrom(''); setTo(''); setZoneId(''); setGroupBy('day'); }}
+          >
+            Reset Filters
+          </button>
         </div>
         {err && <p className="msg-err" role="alert">{err}</p>}
       </SpotlightCard>
 
       {activity && (
-        <div className="bento-kpis">
-          <SpotlightCard spotlightColor="rgba(56, 189, 248, 0.16)">
+        <section className="bento-kpis" aria-label="Analytics totals">
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+            <span className="kpi-label">Verified Generation</span>
+            <div className="kpi-val amber">
+              <CountUp value={num(energyData?.totals?.generatedKwh)} decimals={1} suffix=" kWh" />
+            </div>
+            <span className="kpi-sub">{num(energyData?.totals?.readingCount)} verified readings</span>
+          </SpotlightCard>
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.12)">
+            <span className="kpi-label">Completed Traded Volume</span>
+            <div className="kpi-val emerald">
+              <CountUp value={num(tradesData?.totals?.tradedKwh)} decimals={1} suffix=" kWh" />
+            </div>
+            <span className="kpi-sub">
+              {tradesData?.totals?.averagePricePerKwh != null
+                ? `Avg ${credits(tradesData.totals.averagePricePerKwh)} / kWh`
+                : 'No completed trades'}
+            </span>
+          </SpotlightCard>
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.12)">
             <span className="kpi-label">Listings Created</span>
-            <div className="kpi-val cyan"><CountUp value={activity.listingsCreated} decimals={0} /></div>
+            <div className="kpi-val cyan">
+              <CountUp value={activity.listingsCreated} decimals={0} />
+            </div>
+            <span className="kpi-sub">{activity.completedTrades} completed trade{activity.completedTrades === 1 ? '' : 's'}</span>
           </SpotlightCard>
-          <SpotlightCard spotlightColor="rgba(16, 185, 129, 0.18)">
-            <span className="kpi-label">Completed Trades</span>
-            <div className="kpi-val emerald"><CountUp value={activity.completedTrades} decimals={0} /></div>
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(244, 63, 94, 0.12)">
+            <span className="kpi-label">Reversed Trades</span>
+            <div className="kpi-val">
+              <CountUp value={activity.reversedTrades} decimals={0} />
+            </div>
+            <span className="kpi-sub">{activity.reversalRows} REVERSAL ledger row{activity.reversalRows === 1 ? '' : 's'}</span>
           </SpotlightCard>
-          <SpotlightCard spotlightColor="rgba(244, 63, 94, 0.16)">
-            <span className="kpi-label">Reversals</span>
-            <div className="kpi-val"><CountUp value={activity.reversedTrades} decimals={0} /></div>
-          </SpotlightCard>
-          <SpotlightCard spotlightColor="rgba(245, 158, 11, 0.18)">
-            <span className="kpi-label">Active Zones</span>
-            <div className="kpi-val amber"><CountUp value={zoneRows.length} decimals={0} /></div>
-          </SpotlightCard>
-        </div>
+        </section>
       )}
 
-      <SpotlightCard className="section-card">
-        <h2>Net Surplus Leaders</h2>
-        {surplusBars.length ? (
-          <AnimatedMeters unit="kWh" rows={surplusBars} />
+      <section className="charts-grid" aria-label="Time-series analytics charts">
+        <SpotlightCard className="section-card" spotlightColor="rgba(245, 158, 11, 0.1)">
+          <div className="section-head">
+            <div>
+              <h2>Energy Generation vs Consumption</h2>
+              <p>Verified readings grouped by {groupBy} ({energyData?.periods?.length ?? 0} periods).</p>
+            </div>
+          </div>
+          {loading ? (
+            <div className="loading-bar">Loading energy series…</div>
+          ) : (
+            <EnergyTimeChart periods={energyData?.periods ?? []} />
+          )}
+        </SpotlightCard>
+
+        <SpotlightCard className="section-card" spotlightColor="rgba(16, 185, 129, 0.1)">
+          <div className="section-head">
+            <div>
+              <h2>Trading Volume Over Time</h2>
+              <p>Completed P2P trades grouped by {groupBy} ({tradesData?.periods?.length ?? 0} periods).</p>
+            </div>
+          </div>
+          {loading ? (
+            <div className="loading-bar">Loading trade series…</div>
+          ) : (
+            <TradeVolumeChart periods={tradesData?.periods ?? []} />
+          )}
+        </SpotlightCard>
+      </section>
+
+      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <div className="section-head">
+          <div>
+            <h2>Completed vs Reversed Trades</h2>
+            <p>Counts across all ledger entries executed in the selected window.</p>
+          </div>
+        </div>
+        {activity ? (
+          <div className="meter-stack">
+            {[
+              ['Completed P2P Trades', activity.completedTrades, '#10b981'],
+              ['Reversed P2P Trades', activity.reversedTrades, '#f43f5e'],
+              ['Disputed Trades', activity.disputedTrades, '#f59e0b'],
+            ].map(([label, val, color]) => (
+              <div className="meter-row" key={label}>
+                <div className="meter-head">
+                  <span>{label}</span>
+                  <strong className="mono">{val}</strong>
+                </div>
+                <div className="meter-track">
+                  <div
+                    className="meter-fill"
+                    style={{
+                      width: `${val > 0 ? Math.max(2, (val / totalCompare) * 100) : 0}%`,
+                      background: color,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
-          <p className="muted-cell">No positive surplus records in this window.</p>
+          <div className="loading-bar">Loading trade status breakdown…</div>
         )}
       </SpotlightCard>
 
-      <SpotlightCard className="section-card">
-        <h2>Zone Energy & Trading Comparison</h2>
+      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <div className="section-head">
+          <div>
+            <h2>Zone Energy &amp; Trading Comparison</h2>
+            <p>Subquery-first aggregation prevents cross-table double counting.</p>
+          </div>
+        </div>
+        <p className="table-scroll-hint">Swipe horizontally to view all columns.</p>
         <div className="table-scroll">
           <table>
+            <caption className="sr-only">Zone-wise energy and P2P trading comparison</caption>
             <thead>
               <tr>
-                <th>Zone</th>
-                <th>Generated kWh</th>
-                <th>Consumed kWh</th>
-                <th>Trades</th>
-                <th>Volume kWh</th>
-                <th>Settled (৳)</th>
+                <th scope="col">Zone</th>
+                <th scope="col" className="num">Generated (kWh)</th>
+                <th scope="col" className="num">Consumed (kWh)</th>
+                <th scope="col" className="num">Surplus (kWh)</th>
+                <th scope="col" className="num">Trades</th>
+                <th scope="col" className="num">Volume (kWh)</th>
+                <th scope="col" className="num">Settled (SC)</th>
               </tr>
             </thead>
             <tbody>
-              {zoneRows.map((z) => (
-                <tr key={z.zoneId ?? z.id ?? z.zoneName}>
-                  <td><strong>{z.zoneName ?? z.name}</strong></td>
-                  <td className="mono">{num(z.generatedKwh ?? z.totalGeneratedKwh).toFixed(1)}</td>
-                  <td className="mono">{num(z.consumedKwh ?? z.totalConsumedKwh).toFixed(1)}</td>
-                  <td className="mono">{num(z.tradeCount ?? z.completedTrades)}</td>
-                  <td className="mono">{num(z.tradedKwh ?? z.volumeKwh).toFixed(1)}</td>
-                  <td className="mono amber">{money(z.settlementAmount ?? z.tradedValue ?? z.settledCredits ?? z.totalAmount)}</td>
-                </tr>
-              ))}
-              {!zoneRows.length && (
-                <tr><td colSpan="6" className="muted-cell">No zone analytics available for this date range.</td></tr>
+              {loading && (
+                <tr><td colSpan="7" className="loading-bar">Loading zone comparison…</td></tr>
+              )}
+              {!loading &&
+                zoneRows.map((z) => (
+                  <tr key={z.zoneId ?? z.id ?? z.zoneName}>
+                    <td><strong>{z.zoneName ?? z.name}</strong></td>
+                    <td className="mono num">{num(z.generatedKwh).toFixed(1)}</td>
+                    <td className="mono num">{num(z.consumedKwh).toFixed(1)}</td>
+                    <td className={`mono num ${num(z.surplusKwh) >= 0 ? 'emerald' : 'rose'}`}>
+                      {num(z.surplusKwh).toFixed(1)}
+                    </td>
+                    <td className="mono num">{num(z.tradeCount)}</td>
+                    <td className="mono num">{num(z.tradedKwh).toFixed(1)}</td>
+                    <td className="mono num amber">{credits(z.settlementAmount)}</td>
+                  </tr>
+                ))}
+              {!loading && !zoneRows.length && (
+                <tr><td colSpan="7" className="empty-state">No zone analytics available for this date range.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+      </SpotlightCard>
+
+      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <div className="section-head">
+          <div>
+            <h2>Participant Contribution Ranking</h2>
+            <p>Privacy-preserving hashed aliases (no names, emails, or wallet balances exposed).</p>
+          </div>
+          <span className="badge info">Aliased</span>
+        </div>
+        {loading ? (
+          <div className="loading-bar">Loading participant ranking…</div>
+        ) : surplusBars.length ? (
+          <AnimatedMeters unit="kWh" rows={surplusBars} />
+        ) : (
+          <div className="empty-state">
+            <strong>No positive surplus records in this window</strong>
+            <span>Try extending the date range or clearing the zone filter.</span>
+          </div>
+        )}
       </SpotlightCard>
     </div>
   );

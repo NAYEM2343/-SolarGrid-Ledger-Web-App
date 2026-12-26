@@ -4,58 +4,43 @@
 
 ## Direction & Character
 
-SolarGrid Ledger uses a **precision energy-terminal** visual identity inspired by modern microgrid control rooms and financial trading desks. It pairs a deep midnight-navy operating environment (default dark theme, with an optional crisp daylight light theme for bright classrooms and projectors) with restrained semantic color accents: solar amber for generation, electric cyan for telemetry and active monitoring, controlled emerald for positive surplus and settled trades, and muted red for deficits and errors.
+SolarGrid Ledger uses a **dark renewable-energy SaaS & grid-operations terminal** aesthetic built around two visually distinct, harmonized portals sharing one CSS token system ([frontend/src/styles/app.css](frontend/src/styles/app.css)):
+- **Resident Portal (`/user/*`):** Deep midnight navy canvas with **Solar Amber (`#f59e0b`)** primary accent and **Emerald (`#10b981`)** for verified surplus and positive grid export.
+- **Admin Console (`/admin/*`):** Same navy canvas with a unified **Electric Cyan (`#22d3ee`)** operator accent (used consistently on both `/login`'s Admin tab and `/admin/*` shells, badges, active pills, and focus rings).
+- **Semantic Status:** **Rose (`#f43f5e`)** is reserved strictly for errors, destructive actions, offline zones, and `REVERSAL` / reversed ledger states.
 
 ## Palette & Tokens
 
-All tokens live in `frontend/src/styles/tokens.css`. Both dark (default) and light (`[data-theme="light"]`) themes meet WCAG AA (≥ 4.5:1) contrast for body text, labels, and badges.
+Defined in `:root` inside `frontend/src/styles/app.css` (dark-mode operational palette):
 
-| Role | Dark Theme (Default) | Light Theme | Usage |
-| --- | --- | --- | --- |
-| App Canvas | `#080e1a` | `#f2f5f9` | Primary viewport background |
-| Shell / Sidebar | `#0b1220` | `#ffffff` | Persistent sidebar and top header |
-| Surface | `#10192b` | `#ffffff` | Cards, panels, tables, form containers |
-| Surface Elevated | `#162238` | `#f7f9fc` | Hover rows, inset previews, table headers |
-| Border | `#243450` | `#d0dae6` | Hairline structural dividers |
-| Text Primary | `#edf2f7` | `#0f172a` | Headings, values, primary copy |
-| Text Muted | `#94a5be` | `#475569` | Labels, timestamps, secondary hints |
-| Solar Amber | `#f5a623` | `#b45309` | Generation, brand mark, primary energy accent |
-| Electric Cyan | `#22d3ee` | `#0e7490` | Active telemetry, links, chart series, focus ring |
-| Positive / Emerald | `#34d399` | `#047857` | Online status, surplus, verified readings, completed trades |
-| Warning / Amber | `#fbbf24` | `#a16207` | Degraded status, unverified readings, cautions |
-| Negative / Red | `#f87171` | `#b91c1c` | Offline status, deficits, validation errors, destructive actions |
+| Role | Value | Usage |
+| --- | --- | --- |
+| Background | `#070b14` | Primary viewport canvas |
+| Elevated Canvas | `#0b1120` | Modal/surface backing |
+| Surface | `rgba(14, 22, 38, 0.84)` | Cards, panels, KPI containers |
+| Surface Strong | `rgba(11, 18, 32, 0.96)` | Trade preview drawer, dialogs |
+| Surface Inset | `rgba(7, 11, 20, 0.68)` | KPI tiles, quote boxes, mobile cards |
+| Border / Strong | `rgba(148,163,184,0.14)` / `0.28` | Hairline structural dividers |
+| Text / Soft / Muted | `#f1f5f9` / `#cbd5e1` / `#94a3b8` | Hierarchy with strong contrast |
+| Solar Amber | `#f59e0b` (`#fbbf24` text) | Resident primary accent, generation |
+| Electric Cyan | `#22d3ee` (`#a5f3fc` soft) | Admin Console accent, consumption |
+| Emerald | `#10b981` (`#6ee7b7` soft) | Online zones, verified status, traded volume |
+| Rose | `#f43f5e` (`#fda4af` soft) | Errors, offline, destructive actions, reversals |
 
-## Typography
+## Typography & Units
 
-- **UI & Headings:** `IBM Plex Sans` (loaded via Google Fonts with system sans fallback) — authoritative, legible at dense table sizes, with crisp weight hierarchy (`400`, `500`, `600`, `700`).
-- **Identifiers & Monospace Data:** `IBM Plex Mono` for trade IDs, hashes, and compact numeric keys.
-- **Numerals:** `font-variant-numeric: tabular-nums` enforced on all kWh totals, credit amounts, percentages, timestamps, and table columns.
-- **Scale (fixed `rem`):** `--text-xs: 0.75rem`, `--text-sm: 0.875rem`, `--text-md: 0.9375rem`, `--text-lg: 1.125rem`, `--text-xl: 1.375rem`, `--text-2xl: 1.75rem`.
+- **UI & Headings:** `IBM Plex Sans` (`400`, `500`, `600`, `700`), tight `-0.025em` display tracking, `text-wrap: balance` on `h1`.
+- **Measurements & IDs:** `IBM Plex Mono` with `font-variant-numeric: tabular-nums` for `kWh`, `SC`, dates, ledger refs, and hashed participant aliases (`P-XXXXXX`).
+- **Standardized Units:** `SC` (demo Solar Credits — never real currency symbols like `৳`), `kWh`, `kW`, and `kg CO₂` (clearly labeled estimate at `0.45 kg / kWh`).
 
-## Layout & Spacing
+## Components & Responsive Layout
 
-- **Shell:** Fixed left sidebar (`15.5rem`) on desktop (`≥ 64rem`), sticky compact top bar (`3.5rem`) showing current route title, environment/theme controls, and responsive drawer trigger on tablet/mobile.
-- **Spacing scale:** `0.25rem` (`--space-1`) to `3rem` (`--space-7`).
-- **Borders & Radii:** Consistent hairline borders (`1px solid var(--color-border)`), crisp restrained radii (`--radius-sm: 6px`, `--radius-md: 10px`, `--radius-lg: 12px`). No one-sided colored stripes on rounded boxes; semantic state is communicated via full subtle tinted borders, dot indicators, and text badges.
-- **Elevation:** Flat tonal layering with soft offset shadows (`--shadow-sm`, `--shadow-md`) only on elevated panels and menus.
-
-## Components
-
-Reusable primitives live in `frontend/src/styles/components.css` and `frontend/src/components/`:
-- **Navigation:** `AppShell.jsx` (sidebar nav with consistent 1.75px-stroke inline SVG icons, mobile slide-over drawer, theme switcher, skip link).
-- **Icons:** `Icons.jsx` (single consistent SVG stroke icon set — zero emojis or Unicode icons).
-- **Metrics:** `StatCard.jsx` (label, tabular value, unit, hint, subtle semantic tone tint).
-- **Feedback:** `LoadingState.jsx`, `EmptyState.jsx`, `ErrorState.jsx`, `Notice.jsx`, `DemoDataNotice.jsx`.
-- **Data:** `.table-scroll` + `.data-table` (sticky headers, subtle hover rows, right-aligned tabular numeric columns, accessible scrollable region), `Pagination.jsx`, `BarChart.jsx`.
-- **Badges & Status:** `.badge` pills with optional status dot — always carrying explicit text labels.
+- **Icons:** Unified 1.85px-stroke inline SVG icon set in `frontend/src/components/common/AppIcons.jsx` (zero emoji icons).
+- **Shells:** Sticky frosted `UserShell.jsx` and `AdminShell.jsx` with collapsible mobile navigation drawer (`≤ 768px`), skip link, `aria-current="page"`, and shared `formatHealthStatus()` readiness pill.
+- **Shared Controls:** `ConfirmDialog.jsx` (Escape-closable accessible `alertdialog`), `Pager.jsx`, `SpotlightCard.jsx`, `BlurText.jsx`, `CountUp.jsx`, `MagneticTabs.jsx`, `AuroraCanvas.jsx`, `Street.jsx` (distinct `online`/`degraded`/`offline` + `SIMULATION` indicator), and `AnalyticsCharts.jsx` (responsive SVG time-series charts).
+- **Spacing:** Normal `3rem` bottom padding on `.page-main`; extra bottom clearance (`.has-drawer`) applied **only** while the slide-up trade drawer is active.
+- **Breakpoints:** `1024px` (2-column grids, single-column charts/overview groups), `960px` (stacked login), `768px` (mobile nav drawer, ledger table→cards switch, 1-column market), `480px` (single-column KPIs & compact demo rows).
 
 ## Motion
 
-Restrained state transitions (`150ms–220ms cubic-bezier(0.22, 1, 0.36, 1)`) for navigation hover, theme toggle, drawer slide, focus rings, button feedback, and subtle page entrance. All animations and transitions disable automatically under `@media (prefers-reduced-motion: reduce)`.
-
-## Accessibility
-
-- Skip-to-main-content link, single `<main>` landmark per route, explicit `<nav aria-label>`, `<table caption>`, `<th scope>`, and `aria-current="page"`.
-- Always-visible keyboard focus outlines (`:focus-visible`).
-- Status and validation states conveyed through text + icon/badge, never color alone.
-- Live regions (`role="status"`, `role="alert"`, `aria-live="polite"`) preserved across filters, trades, and data loads.
+Uses `motion/react` v12 wrapped in `<MotionConfig reducedMotion="user">`: restrained ambient drift (`AuroraCanvas`), shared `layoutId` spring navigation/tab pills, subtle card entrance transitions, `useSpring` KPI counters (`CountUp`), and smooth `AnimatePresence` modal/drawer transitions. All animations honor `prefers-reduced-motion: reduce`.
