@@ -70,6 +70,7 @@ function ensurePlainObject(body, allowedFields) {
 export function createSimulatorService({
   repository,
   readingsService,
+  operationsRepository = null,
   clock = () => new Date(),
   logger = console,
   random = Math.random,
@@ -251,13 +252,24 @@ export function createSimulatorService({
 
       const createdReadings = [];
       let skippedCount = 0;
+      let degradedMetersCount = 0;
+      const meterByParticipant = new Map();
+      if (operationsRepository) {
+        const meters = await operationsRepository.listMeters();
+        for (const m of meters) meterByParticipant.set(Number(m.participantId), m);
+      }
 
       for (const participant of eligible) {
         const zone = zoneById.get(Number(participant.zoneId));
+        const meter = meterByParticipant.get(Number(participant.id)) ?? null;
+        if (meter && (meter.meterStatus === 'maintenance' || meter.meterStatus === 'faulty')) {
+          degradedMetersCount += 1;
+        }
         const previousBatterySoc = await resolvePreviousBatterySoc(participant);
         const sample = generateReadingSample({
           participant,
           zone,
+          meter,
           solarHour,
           weather,
           previousBatterySoc,
@@ -297,6 +309,7 @@ export function createSimulatorService({
         weather,
         createdCount: createdReadings.length,
         skippedCount,
+        degradedMetersCount,
         source: fromTimer ? 'auto' : 'manual',
       });
 
@@ -311,6 +324,7 @@ export function createSimulatorService({
           weather,
           createdCount: createdReadings.length,
           skippedCount,
+          degradedMetersCount,
           readings: createdReadings,
           nextSolarHour: state.solarHour,
           running: state.running,
@@ -373,10 +387,14 @@ export function createSimulatorService({
       }
 
       const zone = await repository.getZoneById(Number(participant.zoneId));
+      const meter = operationsRepository
+        ? await operationsRepository.getMeterByParticipantId(Number(participant.id))
+        : null;
       const previousBatterySoc = await resolvePreviousBatterySoc(participant);
       const sample = generateReadingSample({
         participant,
         zone,
+        meter,
         solarHour,
         weather,
         previousBatterySoc,
@@ -397,6 +415,7 @@ export function createSimulatorService({
             solarHour: sample.solarHour,
             weather: sample.weather,
             gridStatus: sample.gridStatus,
+            meterStatus: sample.meterStatus,
             isSimulation: true,
           },
         },

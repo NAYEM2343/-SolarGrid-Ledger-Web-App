@@ -12,6 +12,7 @@ import {
   ActivityIcon,
   BatteryIcon,
   CloudSunIcon,
+  CpuIcon,
   LeafIcon,
   PlayIcon,
   RadioIcon,
@@ -76,6 +77,8 @@ export default function UserDashboardPage() {
   const [simResult, setSimResult] = useState(null);
   const [simErr, setSimErr] = useState('');
   const [gridSimRunning, setGridSimRunning] = useState(false);
+  const [myMeter, setMyMeter] = useState(null);
+  const [myTariff, setMyTariff] = useState(null);
 
   const hourRef = useRef(hour);
   const weatherRef = useRef(simWeather);
@@ -129,6 +132,32 @@ export default function UserDashboardPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  // Fetch resident's assigned smart meter and active zone tariff plan.
+  useEffect(() => {
+    if (!actorId) return undefined;
+    let active = true;
+    const loadAssets = async () => {
+      const tasks = [];
+      if (typeof api.meters === 'function') {
+        tasks.push(
+          api.meters({ participantId: actorId }, actorId)
+            .then((res) => { if (active) setMyMeter(toList(res)[0] ?? null); })
+            .catch(() => { if (active) setMyMeter(null); }),
+        );
+      }
+      if (typeof api.tariffs === 'function' && actorZoneId) {
+        tasks.push(
+          api.tariffs({ zoneId: actorZoneId, activeOnly: true }, actorId)
+            .then((res) => { if (active) setMyTariff(toList(res)[0] ?? null); })
+            .catch(() => { if (active) setMyTariff(null); }),
+        );
+      }
+      await Promise.all(tasks);
+    };
+    loadAssets();
+    return () => { active = false; };
+  }, [actorId, actorZoneId]);
 
   // Gently check whether Admin grid-wide auto-telemetry is currently active.
   useEffect(() => {
@@ -407,6 +436,40 @@ export default function UserDashboardPage() {
           onPick={setPickedZoneId}
         />
       </SpotlightCard>
+
+      {(myMeter || myTariff) && (
+        <section className="hardware-strip" aria-label="Assigned smart meter and active zone tariff">
+          {myMeter && (
+            <SpotlightCard spotlightColor="rgba(245, 158, 11, 0.12)">
+              <div className="hardware-card-row">
+                <strong className="btn-with-icon">
+                  <CpuIcon size={15} />
+                  <span>Smart Meter {myMeter.serialNumber}</span>
+                </strong>
+                <span className={`badge ${myMeter.meterStatus === 'active' ? 'ok' : myMeter.meterStatus === 'maintenance' ? 'warn' : 'err'}`}>
+                  {myMeter.meterStatus}
+                </span>
+              </div>
+              <div className="hardware-meta mono">
+                <span>Model: {myMeter.inverterModel}</span>
+                <span>Rated: {num(myMeter.ratedCapacityKw).toFixed(2)} kW</span>
+              </div>
+            </SpotlightCard>
+          )}
+          {myTariff && (
+            <SpotlightCard spotlightColor="rgba(16, 185, 129, 0.12)">
+              <div className="hardware-card-row">
+                <strong>{myTariff.planName}</strong>
+                <span className="badge ok">Active Tariff</span>
+              </div>
+              <div className="hardware-meta mono">
+                <span>Range: {num(myTariff.minPricePerKwh).toFixed(2)}–{num(myTariff.maxPricePerKwh).toFixed(2)} SC/kWh</span>
+                <span>CO₂: {num(myTariff.co2FactorKgPerKwh).toFixed(3)} kg/kWh</span>
+              </div>
+            </SpotlightCard>
+          )}
+        </section>
+      )}
 
       <SpotlightCard className="sim-panel-card" spotlightColor="rgba(245, 158, 11, 0.14)">
         <div className="section-head" style={{ marginBottom: '0.85rem' }}>

@@ -9,8 +9,22 @@
  *   3. runs fn(tx); any throw/reject discards draft + overlays, so committed state is untouched
  *   4. commit = write overlay rows through the ports, then swap the draft in, with no await between
  */
-export function createMockTradeStore({ listingPort, walletPort = null }) {
-  let committed = { trades: new Map(), ledger: [], idempotency: new Map() };
+export function createMockTradeStore({
+  listingPort,
+  walletPort = null,
+  walletTxPort = null,
+  initialTrades = [],
+  initialLedger = [],
+}) {
+  const tradeMap = new Map();
+  for (const t of initialTrades) {
+    tradeMap.set(t.id, { ...t });
+  }
+  let committed = {
+    trades: tradeMap,
+    ledger: initialLedger.map((e) => ({ ...e })),
+    idempotency: new Map(),
+  };
   const faults = new Map();
   const fire = (name) => {
     const f = faults.get(name);
@@ -88,6 +102,7 @@ export function createMockTradeStore({ listingPort, walletPort = null }) {
         const draft = structuredClone(committed);
         const overlay = new Map();
         const walletOverlay = new Map();
+        const walletTxDraft = [];
         const tx = {
           listings: {
             get: (id) => (overlay.has(id) ? { ...overlay.get(id) } : listingPort.read(id)),
@@ -107,6 +122,9 @@ export function createMockTradeStore({ listingPort, walletPort = null }) {
                   fire('wallets.set');
                   walletOverlay.set(String(id), Number(balance));
                 },
+                appendTx(entry) {
+                  walletTxDraft.push({ ...entry });
+                },
               }
             : null,
           trades: tradeRepo(draft),
@@ -118,6 +136,9 @@ export function createMockTradeStore({ listingPort, walletPort = null }) {
         for (const [id, row] of overlay) listingPort.write(id, row);
         if (walletPort) {
           for (const [id, bal] of walletOverlay) walletPort.writeBalance(id, bal);
+        }
+        if (walletTxPort && walletTxDraft.length > 0) {
+          walletTxPort.append(walletTxDraft);
         }
         committed = draft;
         return result;

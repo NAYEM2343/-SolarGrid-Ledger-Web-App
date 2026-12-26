@@ -736,6 +736,54 @@ th.num, td.num { text-align: right; }
   font-size: 0.83rem; color: var(--text-soft);
 }
 .smart-meter-result__vals { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+/* Hardware Meter Badge, Zone Tariff Strip, Certificates & Operations Grids */
+.hardware-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+.hardware-card-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem;
+}
+.hardware-meta {
+  display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; font-size: 0.82rem; color: var(--text-soft); margin-top: 0.35rem;
+}
+.cert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.9rem;
+}
+.cert-card {
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  display: grid; gap: 0.5rem;
+}
+.cert-card__code { font-size: 0.9rem; font-weight: 700; color: var(--emerald-soft); }
+.cert-card__metric { font-size: 1.35rem; font-weight: 700; color: var(--text); }
+.cert-card__meta {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.65rem;
+  font-size: 0.78rem; color: var(--muted);
+}
+.cert-card__meta strong { display: block; color: var(--text-soft); }
+.tariff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.95rem;
+}
+.tariff-card {
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  display: grid; gap: 0.6rem;
+}
+.ops-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+}
 .sim-section-divider {
   margin: 1.25rem 0 1.05rem; border: 0; border-top: 1px solid var(--border);
 }
@@ -907,6 +955,8 @@ th.num, td.num { text-align: right; }
   .quick-links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sim-readout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .smart-meter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hardware-strip { grid-template-columns: 1fr; }
+  .ops-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 960px) {
@@ -953,6 +1003,7 @@ th.num, td.num { text-align: right; }
   .drawer-grid { grid-template-columns: 1fr; }
   .sim-readout-grid { grid-template-columns: 1fr; }
   .smart-meter-bar { grid-template-columns: 1fr; }
+  .ops-kpi-row { grid-template-columns: 1fr; }
   .demo-row {
     grid-template-columns: 34px minmax(0, 1fr) auto;
     row-gap: 0.25rem;

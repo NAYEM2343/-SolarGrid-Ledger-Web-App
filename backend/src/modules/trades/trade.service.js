@@ -165,27 +165,12 @@ export function createTradeService({
       const { remainingMilli, quantityKwh, totalCredits } = evaluate(listing, actor, milli, now);
       const totalCents = toCents(totalCredits);
 
-      // Atomic wallet check & debit/credit when wallets are tracked.
-      if (tx.wallets) {
-        const buyerBal = tx.wallets.get(actor.id);
-        const sellerBal = tx.wallets.get(listing.sellerId);
-        if (buyerBal !== null) {
-          const buyerCents = toCents(buyerBal);
-          if (buyerCents < totalCents) {
-            throw E.insufficientBalance(buyerBal, totalCredits);
-          }
-          tx.wallets.set(actor.id, (buyerCents - totalCents) / 100);
-        }
-        if (sellerBal !== null) {
-          const sellerCents = toCents(sellerBal);
-          tx.wallets.set(listing.sellerId, (sellerCents + totalCents) / 100);
-        }
-      }
-
       const iso = now.toISOString();
       const left = fromMilliKwh(remainingMilli - milli);
+      const tradeId = `trd_${idGen()}`;
+      const ledgerEntryId = `led_${idGen()}`;
       const trade = {
-        id: `trd_${idGen()}`,
+        id: tradeId,
         listingId: listing.id,
         buyerId: actor.id,
         buyerName: actor.name ?? nameOf(actor.id),
@@ -201,6 +186,45 @@ export function createTradeService({
         createdAt: iso,
       };
 
+      // Atomic wallet check & debit/credit + append-only wallet_transactions entries.
+      if (tx.wallets) {
+        const buyerBal = tx.wallets.get(actor.id);
+        const sellerBal = tx.wallets.get(listing.sellerId);
+        if (buyerBal !== null) {
+          const buyerCents = toCents(buyerBal);
+          if (buyerCents < totalCents) {
+            throw E.insufficientBalance(buyerBal, totalCredits);
+          }
+          const nextBuyerBal = (buyerCents - totalCents) / 100;
+          tx.wallets.set(actor.id, nextBuyerBal);
+          tx.wallets.appendTx?.({
+            participantId: actor.id,
+            ledgerId: ledgerEntryId,
+            txType: 'TRADE_DEBIT',
+            amountSc: totalCredits,
+            direction: 'debit',
+            balanceAfterSc: nextBuyerBal,
+            description: `Purchased ${quantityKwh.toFixed(3)} kWh from ${trade.sellerName} (Ledger #${ledgerEntryId}).`,
+            createdAt: iso,
+          });
+        }
+        if (sellerBal !== null) {
+          const sellerCents = toCents(sellerBal);
+          const nextSellerBal = (sellerCents + totalCents) / 100;
+          tx.wallets.set(listing.sellerId, nextSellerBal);
+          tx.wallets.appendTx?.({
+            participantId: listing.sellerId,
+            ledgerId: ledgerEntryId,
+            txType: 'TRADE_CREDIT',
+            amountSc: totalCredits,
+            direction: 'credit',
+            balanceAfterSc: nextSellerBal,
+            description: `Sold ${quantityKwh.toFixed(3)} kWh to ${trade.buyerName} (Ledger #${ledgerEntryId}).`,
+            createdAt: iso,
+          });
+        }
+      }
+
       tx.listings.set(listing.id, {
         ...listing,
         remainingKwh: left,
@@ -208,7 +232,7 @@ export function createTradeService({
         updatedAt: iso,
       });
       tx.trades.insert(trade);
-      tx.ledger.append({ ...trade, id: `led_${idGen()}`, tradeId: trade.id, entryType: 'P2P_TRADE' });
+      tx.ledger.append({ ...trade, id: ledgerEntryId, tradeId: trade.id, entryType: 'P2P_TRADE' });
       tx.idempotency.put(actor.id, key, { fingerprint, tradeId: trade.id, createdAt: iso });
       return { trade, replayed: false };
     });
@@ -236,8 +260,10 @@ export function createTradeService({
       if (tx.ledger.hasReversal(original.id)) throw E.alreadyReversed();
 
       const totalCents = toCents(original.totalCredits);
+      const iso = clock().toISOString();
+      const reversalId = `led_${idGen()}`;
 
-      // Refund buyer and debit seller atomically (obeying wallet_balance >= 0).
+      // Refund buyer and debit seller atomically + append wallet_transactions audit rows.
       if (tx.wallets) {
         const sellerBal = tx.wallets.get(original.sellerId);
         const buyerBal = tx.wallets.get(original.buyerId);
@@ -246,17 +272,38 @@ export function createTradeService({
           if (sellerCents < totalCents) {
             throw E.insufficientSellerBalance(sellerBal, original.totalCredits);
           }
-          tx.wallets.set(original.sellerId, (sellerCents - totalCents) / 100);
+          const nextSellerBal = (sellerCents - totalCents) / 100;
+          tx.wallets.set(original.sellerId, nextSellerBal);
+          tx.wallets.appendTx?.({
+            participantId: original.sellerId,
+            ledgerId: reversalId,
+            txType: 'REVERSAL_CLAWBACK',
+            amountSc: original.totalCredits,
+            direction: 'debit',
+            balanceAfterSc: nextSellerBal,
+            description: `Reversal clawback for trade #${original.id}: ${reason}`.slice(0, 255),
+            createdAt: iso,
+          });
         }
         if (buyerBal !== null) {
           const buyerCents = toCents(buyerBal);
-          tx.wallets.set(original.buyerId, (buyerCents + totalCents) / 100);
+          const nextBuyerBal = (buyerCents + totalCents) / 100;
+          tx.wallets.set(original.buyerId, nextBuyerBal);
+          tx.wallets.appendTx?.({
+            participantId: original.buyerId,
+            ledgerId: reversalId,
+            txType: 'REVERSAL_REFUND',
+            amountSc: original.totalCredits,
+            direction: 'credit',
+            balanceAfterSc: nextBuyerBal,
+            description: `Reversal refund for trade #${original.id}: ${reason}`.slice(0, 255),
+            createdAt: iso,
+          });
         }
       }
 
-      const iso = clock().toISOString();
       const reversal = {
-        id: `led_${idGen()}`,
+        id: reversalId,
         tradeId: original.tradeId,
         entryType: 'REVERSAL',
         reversesLedgerId: original.id,

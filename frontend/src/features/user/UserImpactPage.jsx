@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { api, credits, fetchAllParticipantReadings, num, toList } from '../../services/liveApi.js';
+import { api, credits, fetchAllParticipantReadings, formatUtcDateTime, num, toList } from '../../services/liveApi.js';
 import { useSession } from '../../services/session.jsx';
-import { ActivityIcon, LeafIcon, SunIcon, TrendingUpIcon } from '../../components/common/AppIcons.jsx';
+import { ActivityIcon, AwardIcon, LeafIcon, SunIcon, TrendingUpIcon } from '../../components/common/AppIcons.jsx';
 import BlurText from '../../components/motion/BlurText.jsx';
 import CountUp from '../../components/motion/CountUp.jsx';
 import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
@@ -11,6 +11,7 @@ export default function UserImpactPage() {
   const { actor, actorId, zoneName } = useSession();
   const [myReadings, setMyReadings] = useState([]);
   const [zoneRows, setZoneRows] = useState([]);
+  const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
@@ -18,12 +19,16 @@ export default function UserImpactPage() {
     if (!actorId) return;
     setLoading(true);
     try {
-      const [allVerified, zRes] = await Promise.all([
+      const [allVerified, zRes, cRes] = await Promise.all([
         fetchAllParticipantReadings(actorId, { status: 'verified' }),
         api.analytics('zones', {}, actorId),
+        typeof api.certificates === 'function'
+          ? api.certificates({}, actorId).catch(() => [])
+          : Promise.resolve([]),
       ]);
       setMyReadings(allVerified);
       setZoneRows(toList(zRes));
+      setCerts(toList(cRes));
       setErr('');
     } catch (e) {
       setErr(e.message);
@@ -145,6 +150,42 @@ export default function UserImpactPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+      </SpotlightCard>
+
+      <SpotlightCard className="section-card">
+        <div className="section-head">
+          <div>
+            <h2 className="btn-with-icon"><AwardIcon size={17} /> <span>Verified Carbon Certificates</span></h2>
+            <p>Official course-demo CO₂ offset certificates issued by the grid operator.</p>
+          </div>
+          <span className="badge ok">{certs.length} Issued</span>
+        </div>
+        {loading ? (
+          <div className="loading-bar">Loading carbon certificates…</div>
+        ) : !certs.length ? (
+          <div className="empty-state">
+            <strong>No certificates issued yet</strong>
+            <span>Verified prosumer solar output can be certified by a grid operator.</span>
+          </div>
+        ) : (
+          <div className="cert-grid">
+            {certs.map((c) => (
+              <article key={c.id} className="cert-card">
+                <div className="cell-top">
+                  <span className="cert-card__code mono">{c.certificateCode}</span>
+                  <span className="badge ok">Verified</span>
+                </div>
+                <div className="cert-card__metric mono">{num(c.co2OffsetKg).toFixed(3)} kg CO₂</div>
+                <div className="cert-card__meta mono">
+                  <div>Verified Gen<strong>{num(c.verifiedGeneratedKwh).toFixed(3)} kWh</strong></div>
+                  <div>CO₂ Factor<strong>{num(c.co2FactorKgPerKwh).toFixed(3)} kg/kWh</strong></div>
+                  <div>Period<strong>{String(c.periodStart).slice(0, 10)} → {String(c.periodEnd).slice(0, 10)}</strong></div>
+                  <div>Issued<strong>{formatUtcDateTime(c.issuedAt)}</strong></div>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </SpotlightCard>

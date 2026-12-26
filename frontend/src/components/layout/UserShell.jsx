@@ -11,6 +11,7 @@ const USER_NAV = [
   ['/user/dashboard', 'My Home'],
   ['/user/marketplace', 'Market'],
   ['/user/ledger', 'My Wallet'],
+  ['/user/disputes', 'Disputes'],
   ['/user/impact', 'Impact'],
 ];
 

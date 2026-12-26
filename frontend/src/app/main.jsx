@@ -8,8 +8,11 @@ import UserShell from '../components/layout/UserShell.jsx';
 import AdminShell from '../components/layout/AdminShell.jsx';
 import LoginPage from '../features/auth/LoginPage.jsx';
 import UserDashboardPage from '../features/user/UserDashboardPage.jsx';
+import UserDisputesPage from '../features/user/UserDisputesPage.jsx';
 import UserImpactPage from '../features/user/UserImpactPage.jsx';
 import AdminOverviewPage from '../features/admin/AdminOverviewPage.jsx';
+import AdminOperationsPage from '../features/admin/AdminOperationsPage.jsx';
+import AdminDisputesPage from '../features/admin/AdminDisputesPage.jsx';
 import AdminVerificationsPage from '../features/admin/AdminVerificationsPage.jsx';
 import AdminLedgerPage from '../features/admin/AdminLedgerPage.jsx';
 import AdminDirectoryPage from '../features/admin/AdminDirectoryPage.jsx';
@@ -37,6 +40,7 @@ function AppRoutes() {
           <Route path="dashboard" element={<UserDashboardPage />} />
           <Route path="marketplace" element={<Market />} />
           <Route path="ledger" element={<Ledger />} />
+          <Route path="disputes" element={<UserDisputesPage />} />
           <Route path="impact" element={<UserImpactPage />} />
         </Route>
       </Route>
@@ -47,6 +51,8 @@ function AppRoutes() {
           <Route index element={<Navigate to="/admin/overview" replace />} />
           <Route path="overview" element={<AdminOverviewPage />} />
           <Route path="verifications" element={<AdminVerificationsPage />} />
+          <Route path="operations" element={<AdminOperationsPage />} />
+          <Route path="disputes" element={<AdminDisputesPage />} />
           <Route path="ledger" element={<AdminLedgerPage />} />
           <Route path="directory" element={<AdminDirectoryPage />} />
           <Route path="analytics" element={<Analytics />} />

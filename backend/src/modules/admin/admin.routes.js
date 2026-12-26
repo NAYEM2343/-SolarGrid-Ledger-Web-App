@@ -17,6 +17,7 @@ const roundKwh = (v) => Math.round(toNum(v) * 1000) / 1000;
 export function createAdminRouter({
   energyRepository,
   marketplaceRepository,
+  operationsRepository = null,
   tradeStore = null,
   dbPool = null,
   identity,
@@ -70,16 +71,33 @@ export function createAdminRouter({
         completedTrades: Math.trunc(toNum(ledgerRow?.completed_trades)),
         reversedTrades: Math.trunc(toNum(ledgerRow?.reversed_trades)),
         totalVerifiedSurplusKwh: roundKwh(readingRow?.total_verified_surplus_kwh),
+        activeSmartMeters: 0,
+        openMaintenanceLogs: 0,
+        openDisputes: 0,
+        issuedCertificates: 0,
       };
     }
 
-    const [zones, participants, readingsRes, listingsRes] = await Promise.all([
+    const [
+      zones,
+      participants,
+      readingsRes,
+      listingsRes,
+      activeSmartMeters,
+      openMaintenanceLogs,
+      openDisputes,
+      issuedCertificates,
+    ] = await Promise.all([
       energyRepository.listZones(),
       energyRepository.listParticipants(),
       energyRepository.findReadings({ page: 1, limit: 1_000_000 }),
       marketplaceRepository
         ? marketplaceRepository.findListings({ page: 1, limit: 1_000_000, now: clock() })
         : Promise.resolve({ items: [] }),
+      operationsRepository ? operationsRepository.countActiveMeters() : Promise.resolve(0),
+      operationsRepository ? operationsRepository.countOpenMaintenanceLogs() : Promise.resolve(0),
+      operationsRepository ? operationsRepository.countOpenDisputes() : Promise.resolve(0),
+      operationsRepository ? operationsRepository.countIssuedCertificates() : Promise.resolve(0),
     ]);
 
     let pendingVerifications = 0;
@@ -113,6 +131,10 @@ export function createAdminRouter({
       completedTrades,
       reversedTrades,
       totalVerifiedSurplusKwh: verifiedSurplusMilli / 1000,
+      activeSmartMeters,
+      openMaintenanceLogs,
+      openDisputes,
+      issuedCertificates,
     };
   }
 

@@ -90,6 +90,7 @@ function nextBatterySoc({ participantId, previousBatterySoc, netKwh, random }) {
 export function generateReadingSample({
   participant,
   zone,
+  meter = null,
   solarHour = 12,
   weather = 'sunny',
   previousBatterySoc = null,
@@ -109,6 +110,8 @@ export function generateReadingSample({
   const weatherFactor = WEATHER_FACTORS[normalizedWeather];
   const gridStatus = GRID_STATUS_FACTORS[zone?.gridStatus] !== undefined ? zone.gridStatus : 'online';
   const gridFactor = GRID_STATUS_FACTORS[gridStatus];
+  const meterStatus = meter?.meterStatus ?? 'active';
+  const meterFactor = meterStatus === 'maintenance' || meterStatus === 'faulty' ? 0 : 1;
 
   const consumedKwh = householdLoadKwh({ participantId, solarHour: hour, random });
 
@@ -117,12 +120,12 @@ export function generateReadingSample({
 
   if (participant.role === 'prosumer') {
     const irradiance = solarIrradianceFactor(hour);
-    if (irradiance > 0 && gridFactor > 0) {
+    if (irradiance > 0 && gridFactor > 0 && meterFactor > 0) {
       // Deterministic rooftop array capacity per home (~4.0–6.7 kWh peak per slot).
       const rooftopPeakKwh = 4.0 + ((participantId * 19) % 28) / 10;
       const jitter = 0.94 + random() * 0.12;
       generatedKwh = round3(
-        clamp(rooftopPeakKwh * irradiance * weatherFactor * gridFactor * jitter, 0, MAX_KWH_PER_READING),
+        clamp(rooftopPeakKwh * irradiance * weatherFactor * gridFactor * meterFactor * jitter, 0, MAX_KWH_PER_READING),
       );
     } else {
       generatedKwh = 0;
@@ -144,5 +147,6 @@ export function generateReadingSample({
     solarHour: hour,
     weather: normalizedWeather,
     gridStatus,
+    meterStatus,
   };
 }

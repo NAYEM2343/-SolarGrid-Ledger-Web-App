@@ -62,6 +62,7 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
     const zone = zoneById.get(participant.zoneId);
     return {
       id: reading.id,
+      ...(reading.meterId !== undefined ? { meterId: reading.meterId } : {}),
       participantId: participant.id,
       participantName: participant.name,
       participantRole: participant.role,
@@ -214,6 +215,7 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
     async createReading(input) {
       const reading = {
         id: nextReadingId,
+        ...(input.meterId !== undefined ? { meterId: input.meterId } : {}),
         participantId: input.participantId,
         recordedAt: input.recordedAt,
         generatedKwh: input.generatedKwh,

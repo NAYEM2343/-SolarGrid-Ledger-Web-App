@@ -138,5 +138,35 @@ export const api = {
   simulatorTick: (options, actorId) => request('/api/simulator/tick', { method: 'POST', body: options, actorId }),
   simulatorGenerateSelf: (options, actorId) =>
     request('/api/simulator/generate-self', { method: 'POST', body: options, actorId }),
+  meters: (query, actorId) => request('/api/meters', { query, actorId }),
+  meterModels: (actorId) => request('/api/meters/models', { actorId }),
+  updateMeterStatus: (id, meterStatus, actorId, notes) =>
+    request(`/api/meters/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: { meterStatus, ...(notes ? { notes } : {}) },
+      actorId,
+    }),
+  tariffs: (query, actorId) => request('/api/tariffs', { query, actorId }),
+  updateTariff: (id, body, actorId) =>
+    request(`/api/tariffs/${encodeURIComponent(id)}`, { method: 'PATCH', body, actorId }),
+  walletTransactions: (query, actorId, opts = {}) =>
+    request('/api/wallets/transactions', { query, actorId, ...opts }),
+  walletActivity: (query, actorId, opts = {}) =>
+    request('/api/wallets/activity', { query, actorId, ...opts }),
+  maintenanceLogs: (query, actorId) => request('/api/maintenance', { query, actorId }),
+  createMaintenanceLog: (body, actorId) =>
+    request('/api/maintenance', { method: 'POST', body, actorId }),
+  resolveMaintenanceLog: (id, actorId) =>
+    request(`/api/maintenance/${encodeURIComponent(id)}/resolve`, { method: 'PATCH', actorId }),
+  disputes: (query, actorId) => request('/api/disputes', { query, actorId }),
+  createDispute: (body, actorId) => request('/api/disputes', { method: 'POST', body, actorId }),
+  deleteDispute: (id, actorId) =>
+    request(`/api/disputes/${encodeURIComponent(id)}`, { method: 'DELETE', actorId }),
+  resolveDispute: (id, body, actorId) =>
+    request(`/api/disputes/${encodeURIComponent(id)}/resolve`, { method: 'PATCH', body, actorId }),
+  certificates: (query, actorId) => request('/api/certificates', { query, actorId }),
+  certificateSummary: (query, actorId) => request('/api/certificates/summary', { query, actorId }),
+  issueCertificate: (body, actorId) =>
+    request('/api/certificates/issue', { method: 'POST', body, actorId }),
   analytics: (kind, query, actorId, opts = {}) => request(`/api/analytics/${kind}`, { query, actorId, ...opts }),
 };

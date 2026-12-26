@@ -15,6 +15,8 @@ function makeApp() {
     app: createApp({
       repository: repos.energy,
       marketplaceRepository: repos.marketplace,
+      operationsRepository: repos.operations,
+      tradeSeed: repos.tradeSeed,
       tradeService: repos.tradeService,
       dbPool: repos.pool,
       config,
@@ -242,8 +244,12 @@ describe('Role separation: normal users blocked (403) vs operator allowed', () =
       onlineZones: 2,
       totalParticipants: 10,
       activeParticipants: 10,
-      completedTrades: 1,
+      completedTrades: 5,
       reversedTrades: 0,
+      activeSmartMeters: 8,
+      openMaintenanceLogs: 2,
+      openDisputes: 1,
+      issuedCertificates: 3,
     });
     expect(overview.body.data.pendingVerifications).toBeGreaterThan(0);
     expect(typeof overview.body.data.totalVerifiedSurplusKwh).toBe('number');
@@ -352,6 +358,10 @@ describe('Role separation: normal users blocked (403) vs operator allowed', () =
       completedTrades: 4,
       reversedTrades: 1,
       totalVerifiedSurplusKwh: 204.52,
+      activeSmartMeters: 0,
+      openMaintenanceLogs: 0,
+      openDisputes: 0,
+      issuedCertificates: 0,
     });
   });
 });

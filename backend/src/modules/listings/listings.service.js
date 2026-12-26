@@ -3,7 +3,12 @@ import { LISTING_SELLER_ROLES } from '../../shared/constants.js';
 import { toMilliKwh } from '../../shared/energy.js';
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 
-export function createListingsService({ marketplaceRepository, clock }) {
+export function createListingsService({
+  marketplaceRepository,
+  energyRepository = null,
+  operationsRepository = null,
+  clock,
+}) {
   const repository = marketplaceRepository;
 
   const baseMeta = (actor) => ({
@@ -46,6 +51,31 @@ export function createListingsService({ marketplaceRepository, clock }) {
       [{ field: 'quantityKwh', message: `At most ${availableKwh} kWh is available to list.` }],
     );
 
+  async function enforceZoneTariffPrice(actor, pricePerKwh) {
+    if (!operationsRepository || pricePerKwh === undefined) return;
+    let zoneId = actor.zoneId ?? actor.zone?.id ?? null;
+    if (zoneId === null && energyRepository) {
+      const p = await energyRepository.getParticipantById(actor.id);
+      zoneId = p?.zoneId ?? null;
+    }
+    if (zoneId === null) return;
+    const tariff = await operationsRepository.getActiveTariffByZone(zoneId);
+    if (!tariff) return;
+    if (pricePerKwh < tariff.minPricePerKwh || pricePerKwh > tariff.maxPricePerKwh) {
+      throw new AppError(
+        400,
+        'TARIFF_PRICE_OUT_OF_RANGE',
+        `Price ${pricePerKwh.toFixed(2)} SC/kWh is outside your zone tariff range (${tariff.minPricePerKwh.toFixed(2)}–${tariff.maxPricePerKwh.toFixed(2)} SC/kWh for ${tariff.planName}).`,
+        [
+          {
+            field: 'pricePerKwh',
+            message: `Must be between ${tariff.minPricePerKwh.toFixed(2)} and ${tariff.maxPricePerKwh.toFixed(2)} SC/kWh (${tariff.planName}).`,
+          },
+        ],
+      );
+    }
+  }
+
   return {
     async list(filters, actor) {
       const { items, total } = await repository.findListings({ ...filters, now: clock() });
@@ -87,6 +117,7 @@ export function createListingsService({ marketplaceRepository, clock }) {
       if (!LISTING_SELLER_ROLES.includes(actor.role)) {
         throw new ForbiddenError(`Only prosumers can create listings (this participant is a ${actor.role}).`);
       }
+      await enforceZoneTariffPrice(actor, input.pricePerKwh);
       const at = clock();
       const view = await repository.runExclusive(async () => {
         const capacity = await repository.getListingCapacity(actor.id, { now: at });
@@ -107,7 +138,10 @@ export function createListingsService({ marketplaceRepository, clock }) {
         const current = await loadOwned(id, actor, at);
         const fields = {};
 
-        if (patch.pricePerKwh !== undefined) fields.pricePerKwh = patch.pricePerKwh;
+        if (patch.pricePerKwh !== undefined) {
+          await enforceZoneTariffPrice(actor, patch.pricePerKwh);
+          fields.pricePerKwh = patch.pricePerKwh;
+        }
         if (patch.expiresAt !== undefined) fields.expiresAt = patch.expiresAt;
 
         if (patch.quantityKwh !== undefined) {

@@ -27,7 +27,7 @@ export function createZonesController(service) {
           { field: 'gridStatus', message: `Must be one of: ${GRID_STATUSES.join(', ')}.` },
         ]);
       }
-      sendSuccess(res, await service.updateZoneStatus(id, gridStatus));
+      sendSuccess(res, await service.updateZoneStatus(id, gridStatus, req.actor ?? null));
     },
   };
 }

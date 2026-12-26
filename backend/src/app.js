@@ -8,17 +8,23 @@ import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.j
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createDefaultReportingRouter } from './modules/analytics/reporting/index.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createCertificatesRouter } from './modules/certificates/certificates.routes.js';
+import { createDisputesRouter } from './modules/disputes/disputes.routes.js';
 import { createListingsController } from './modules/listings/listings.controller.js';
 import { createListingsRouter } from './modules/listings/listings.routes.js';
 import { createListingsService } from './modules/listings/listings.service.js';
+import { createMaintenanceRouter } from './modules/maintenance/maintenance.routes.js';
+import { createMetersRouter } from './modules/meters/meters.routes.js';
 import { createParticipantsController } from './modules/participants/participants.controller.js';
 import { createParticipantsRouter } from './modules/participants/participants.routes.js';
 import { createParticipantsService } from './modules/participants/participants.service.js';
 import { createReadingsController } from './modules/readings/readings.controller.js';
 import { createReadingsRouter } from './modules/readings/readings.routes.js';
 import { createReadingsService } from './modules/readings/readings.service.js';
+import { createTariffsRouter } from './modules/tariffs/tariffs.routes.js';
 import { createTradeService } from './modules/trades/trade.service.js';
 import { createLedgerRouter, createTradesRouter } from './modules/trades/trades.routes.js';
+import { createWalletsRouter } from './modules/wallets/wallets.routes.js';
 import { createZonesController } from './modules/zones/zones.controller.js';
 import { createZonesRouter } from './modules/zones/zones.routes.js';
 import { createZonesService } from './modules/zones/zones.service.js';
@@ -34,6 +40,8 @@ import { errorBody, sendSuccess } from './shared/httpResponse.js';
 export function createApp({
   repository,
   marketplaceRepository,
+  operationsRepository = null,
+  tradeSeed = null,
   tradeService: suppliedTradeService = null,
   simulatorService: suppliedSimulatorService = null,
   dbPool = null,
@@ -91,8 +99,10 @@ export function createApp({
     });
   });
 
-  const readingsService = createReadingsService(repository);
-  const zonesController = createZonesController(createZonesService(repository));
+  const readingsService = createReadingsService(repository, { operationsRepository });
+  const zonesController = createZonesController(
+    createZonesService(repository, { operationsRepository, clock }),
+  );
   const readingsController = createReadingsController({
     service: readingsService,
     clock,
@@ -102,6 +112,7 @@ export function createApp({
     createSimulatorService({
       repository,
       readingsService,
+      operationsRepository,
       clock,
       logger,
     });
@@ -109,7 +120,12 @@ export function createApp({
 
   const identity = createDemoIdentity(repository);
   const listingsController = createListingsController({
-    service: createListingsService({ marketplaceRepository: marketRepo, clock }),
+    service: createListingsService({
+      marketplaceRepository: marketRepo,
+      energyRepository: repository,
+      operationsRepository,
+      clock,
+    }),
     clock,
   });
   const participantsController = createParticipantsController(
@@ -134,6 +150,14 @@ export function createApp({
               writeBalance: repository.writeWalletBalance,
             }
           : null,
+      walletTxPort:
+        operationsRepository && typeof operationsRepository.appendWalletTransactionsSync === 'function'
+          ? {
+              append: (entries) => operationsRepository.appendWalletTransactionsSync(entries),
+            }
+          : null,
+      initialTrades: tradeSeed?.initialTrades ?? [],
+      initialLedger: tradeSeed?.initialLedger ?? [],
     });
     tradeService = createTradeService({
       store: tradeStore,
@@ -153,6 +177,7 @@ export function createApp({
     createAdminRouter({
       energyRepository: repository,
       marketplaceRepository: marketRepo,
+      operationsRepository,
       tradeStore,
       dbPool,
       identity,
@@ -164,6 +189,30 @@ export function createApp({
   app.use('/api/participants', createParticipantsRouter(participantsController, identity));
   app.use('/api/readings', createReadingsRouter(readingsController, identity));
   app.use('/api/simulator', createSimulatorRouter({ simulatorService, identity }));
+  if (operationsRepository) {
+    app.use('/api/meters', createMetersRouter({ operationsRepository, identity, clock }));
+    app.use('/api/tariffs', createTariffsRouter({ operationsRepository, identity }));
+    app.use('/api/wallets', createWalletsRouter({ operationsRepository, tradeService, identity }));
+    app.use(
+      '/api/maintenance',
+      createMaintenanceRouter({ operationsRepository, energyRepository: repository, identity, clock }),
+    );
+    app.use(
+      '/api/disputes',
+      createDisputesRouter({
+        operationsRepository,
+        energyRepository: repository,
+        tradeStore,
+        tradeService,
+        identity,
+        clock,
+      }),
+    );
+    app.use(
+      '/api/certificates',
+      createCertificatesRouter({ operationsRepository, energyRepository: repository, identity, clock }),
+    );
+  }
   app.use(
     '/api/trades',
     identity.optional,

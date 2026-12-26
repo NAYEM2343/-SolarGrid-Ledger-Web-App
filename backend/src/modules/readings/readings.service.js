@@ -9,7 +9,7 @@ import {
 } from '../../shared/errors.js';
 import { toUtcRange } from '../../shared/validation.js';
 
-export function createReadingsService(repository) {
+export function createReadingsService(repository, { operationsRepository = null } = {}) {
   const sourceMeta = () => ({
     dataSource: repository.dataSource,
     isDemoData: repository.isDemoData,
@@ -113,9 +113,16 @@ export function createReadingsService(repository) {
         );
       }
 
+      let meterId;
+      if (operationsRepository) {
+        const meter = await operationsRepository.getMeterByParticipantId(participantId);
+        if (meter) meterId = meter.id;
+      }
+
       const reading = await repository.createReading({
         ...input,
         participantId,
+        ...(meterId !== undefined ? { meterId } : {}),
         verificationStatus: 'unverified',
       });
 

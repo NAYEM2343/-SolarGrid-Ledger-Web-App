@@ -3,7 +3,10 @@ import { subtractKwh, sumKwh } from '../../shared/energy.js';
 import { NotFoundError } from '../../shared/errors.js';
 import { toUtcRange } from '../../shared/validation.js';
 
-export function createZonesService(repository) {
+export function createZonesService(
+  repository,
+  { operationsRepository = null, clock = () => new Date() } = {},
+) {
   const sourceMeta = () => ({
     dataSource: repository.dataSource,
     isDemoData: repository.isDemoData,
@@ -15,9 +18,32 @@ export function createZonesService(repository) {
       return { data: zones, meta: { count: zones.length, ...sourceMeta() } };
     },
 
-    async updateZoneStatus(id, gridStatus) {
+    async updateZoneStatus(id, gridStatus, actor = null) {
+      const existing = await repository.getZoneById(id);
+      if (!existing) throw new NotFoundError(`Zone ${id} was not found.`);
       const updated = await repository.updateZoneStatus(id, gridStatus);
       if (!updated) throw new NotFoundError(`Zone ${id} was not found.`);
+
+      if (operationsRepository && existing.gridStatus !== gridStatus) {
+        const eventType =
+          gridStatus === 'offline'
+            ? 'OUTAGE'
+            : gridStatus === 'degraded'
+              ? 'DEGRADATION'
+              : 'RESTORED';
+        const severity =
+          gridStatus === 'offline' ? 'high' : gridStatus === 'degraded' ? 'medium' : 'low';
+        await operationsRepository.createMaintenanceLog({
+          zoneId: id,
+          meterId: null,
+          loggedBy: actor?.id ?? 10,
+          eventType,
+          severity,
+          notes: `Zone "${updated.name}" status changed: ${existing.gridStatus} -> ${gridStatus}.`,
+          startedAt: clock().toISOString(),
+        });
+      }
+
       return { data: updated, meta: sourceMeta() };
     },
 

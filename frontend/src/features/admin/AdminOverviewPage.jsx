@@ -316,6 +316,35 @@ export default function AdminOverviewPage() {
         </section>
       ) : null}
 
+      {overview && (
+        <section className="ops-kpi-row" aria-label="Grid operations summary">
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+            <span className="kpi-label">Active Smart Meters</span>
+            <div className="kpi-val cyan mono"><CountUp value={num(overview.activeSmartMeters)} decimals={0} /></div>
+            <Link to="/admin/operations" className="field-hint cyan" style={{ textDecoration: 'none' }}>Manage meters →</Link>
+          </SpotlightCard>
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.12)">
+            <span className="kpi-label">Open Maintenance</span>
+            <div className={`kpi-val mono ${num(overview.openMaintenanceLogs) > 0 ? 'amber' : 'emerald'}`}>
+              <CountUp value={num(overview.openMaintenanceLogs)} decimals={0} />
+            </div>
+            <Link to="/admin/operations" className="field-hint cyan" style={{ textDecoration: 'none' }}>View logs →</Link>
+          </SpotlightCard>
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(244, 63, 94, 0.12)">
+            <span className="kpi-label">Open Disputes</span>
+            <div className={`kpi-val mono ${num(overview.openDisputes) > 0 ? 'rose' : 'emerald'}`}>
+              <CountUp value={num(overview.openDisputes)} decimals={0} />
+            </div>
+            <Link to="/admin/disputes" className="field-hint cyan" style={{ textDecoration: 'none' }}>Resolve disputes →</Link>
+          </SpotlightCard>
+          <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.12)">
+            <span className="kpi-label">Carbon Certificates</span>
+            <div className="kpi-val emerald mono"><CountUp value={num(overview.issuedCertificates)} decimals={0} /></div>
+            <Link to="/admin/operations" className="field-hint cyan" style={{ textDecoration: 'none' }}>Issue certificates →</Link>
+          </SpotlightCard>
+        </section>
+      )}
+
       <SpotlightCard className="street-panel" spotlightColor="rgba(34, 211, 238, 0.12)">
         <Street hour={hour} zones={zones} summaries={summaries} />
       </SpotlightCard>

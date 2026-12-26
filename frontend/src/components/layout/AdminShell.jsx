@@ -9,6 +9,8 @@ import AuroraCanvas from '../motion/AuroraCanvas.jsx';
 const ADMIN_NAV = [
   ['/admin/overview', 'Overview'],
   ['/admin/verifications', 'Verifications'],
+  ['/admin/operations', 'Operations'],
+  ['/admin/disputes', 'Disputes'],
   ['/admin/ledger', 'Audit Ledger'],
   ['/admin/directory', 'Directory'],
   ['/admin/analytics', 'Analytics'],

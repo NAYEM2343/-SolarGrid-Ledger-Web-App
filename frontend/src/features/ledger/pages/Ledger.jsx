@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { api, credits, formatUtcDateTime, num, toList } from '../../../services/liveApi.js';
 import { useSession } from '../../../services/session.jsx';
-import { ActivityIcon, ShieldCheckIcon, SunIcon, WalletIcon } from '../../../components/common/AppIcons.jsx';
+import { ActivityIcon, CloseIcon, ScaleIcon, ShieldCheckIcon, SunIcon, WalletIcon } from '../../../components/common/AppIcons.jsx';
 import Pager from '../../../components/common/Pager.jsx';
 import BlurText from '../../../components/motion/BlurText.jsx';
 import CountUp from '../../../components/motion/CountUp.jsx';
+import MagneticTabs from '../../../components/motion/MagneticTabs.jsx';
 import SpotlightCard from '../../../components/motion/SpotlightCard.jsx';
 
 const PAGE_SIZE = 20;
@@ -18,36 +20,72 @@ export default function Ledger() {
     const seller = participants.find((p) => Number(p.id) === Number(t.sellerId ?? t.seller_id));
     return seller?.zone?.name ?? (seller?.zoneId != null ? zoneName(seller.zoneId) : '—');
   };
+  const [tab, setTab] = useState('ledger');
   const [entries, setEntries] = useState([]);
+  const [walletTxs, setWalletTxs] = useState([]);
+  const [activityRows, setActivityRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+
+  // Raise dispute modal state
+  const [disputeTarget, setDisputeTarget] = useState(null);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeBusy, setDisputeBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.ledger(
-        { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE },
-        actorId,
-        { includeMeta: true },
-      );
-      const payload = res?.data ?? res;
-      setEntries(toList(payload));
-      setSummary(payload?.summary || null);
-      setTotal(Number(res?.meta?.total ?? toList(payload).length));
+      const offset = (page - 1) * PAGE_SIZE;
+      if (tab === 'ledger') {
+        const res = await api.ledger({ limit: PAGE_SIZE, offset }, actorId, { includeMeta: true });
+        const payload = res?.data ?? res;
+        setEntries(toList(payload));
+        setSummary(payload?.summary || null);
+        setTotal(Number(res?.meta?.total ?? toList(payload).length));
+      } else if (tab === 'wallet' && typeof api.walletTransactions === 'function') {
+        const res = await api.walletTransactions({ limit: PAGE_SIZE, offset }, actorId, { includeMeta: true });
+        setWalletTxs(toList(res?.data ?? res));
+        setTotal(Number(res?.meta?.total ?? toList(res?.data ?? res).length));
+      } else if (tab === 'activity' && typeof api.walletActivity === 'function') {
+        const res = await api.walletActivity({ limit: PAGE_SIZE, offset }, actorId, { includeMeta: true });
+        setActivityRows(toList(res?.data ?? res));
+        setTotal(Number(res?.meta?.total ?? toList(res?.data ?? res).length));
+      }
       setErr('');
     } catch (e) {
       setErr(e.message);
     } finally {
       setLoading(false);
     }
-  }, [actorId, page]);
+  }, [actorId, page, tab]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const submitDispute = async (e) => {
+    e.preventDefault();
+    if (!disputeTarget || disputeBusy) return;
+    if (!disputeReason.trim()) return setErr('Provide a non-empty reason for the dispute.');
+    setDisputeBusy(true);
+    setErr('');
+    setNote('');
+    try {
+      const entryId = disputeTarget.entryId ?? disputeTarget.id;
+      await api.createDispute({ ledgerId: String(entryId), reason: disputeReason.trim() }, actorId);
+      setNote(`Dispute opened for Ledger #${entryId}. Track its review under Disputes.`);
+      setDisputeTarget(null);
+      setDisputeReason('');
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setDisputeBusy(false);
+    }
+  };
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -66,6 +104,19 @@ export default function Ledger() {
             </span>
           </div>
         </div>
+        <MagneticTabs
+          layoutId="user-wallet-tabs"
+          value={tab}
+          onChange={(next) => {
+            setTab(next);
+            setPage(1);
+          }}
+          items={[
+            { value: 'ledger', label: 'Energy Ledger' },
+            { value: 'wallet', label: 'Wallet Statement' },
+            { value: 'activity', label: 'Unified Activity' },
+          ]}
+        />
       </header>
 
       {summary && (
@@ -115,14 +166,98 @@ export default function Ledger() {
       <SpotlightCard className="section-card">
         <div className="section-head">
           <div>
-            <h2>Transaction History</h2>
-            <p>{total} ledger {total === 1 ? 'entry' : 'entries'} linked to your account.</p>
+            <h2>
+              {tab === 'ledger'
+                ? 'Transaction History'
+                : tab === 'wallet'
+                  ? 'Wallet Statement (wallet_transactions)'
+                  : 'Unified Activity (energy_ledger ∪ wallet_transactions)'}
+            </h2>
+            <p>
+              {total} {tab === 'ledger' ? 'ledger entries' : tab === 'wallet' ? 'wallet transactions' : 'combined events'} linked to your account.
+            </p>
           </div>
         </div>
 
         {err && <p className="msg-err" role="alert">{err}</p>}
+        {note && <p className="msg-ok" role="status">{note}</p>}
 
-        {loading ? (
+        {tab === 'wallet' ? (
+          loading ? (
+            <div className="loading-bar">Loading wallet statement…</div>
+          ) : !walletTxs.length ? (
+            <div className="empty-state"><strong>No wallet transactions found</strong></div>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <caption className="sr-only">Personal wallet statement</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" className="num">Amount</th>
+                    <th scope="col" className="num">Balance After</th>
+                    <th scope="col">Description</th>
+                    <th scope="col">Date (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {walletTxs.map((w) => {
+                    const isCredit = w.direction === 'credit';
+                    return (
+                      <tr key={w.id}>
+                        <td className="mono">#{w.id}</td>
+                        <td><span className={`badge ${isCredit ? 'ok' : 'warn'}`}>{w.txType}</span></td>
+                        <td className={`mono num ${isCredit ? 'emerald' : 'rose'}`}>
+                          {isCredit ? '+' : '-'}{credits(w.amountSc)}
+                        </td>
+                        <td className="mono num amber">{credits(w.balanceAfterSc)}</td>
+                        <td className="muted-text">{w.description}</td>
+                        <td className="mono">{formatUtcDateTime(w.createdAt)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : tab === 'activity' ? (
+          loading ? (
+            <div className="loading-bar">Loading unified activity feed…</div>
+          ) : !activityRows.length ? (
+            <div className="empty-state"><strong>No activity recorded yet</strong></div>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <caption className="sr-only">Unified ledger and wallet activity</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Source</th>
+                    <th scope="col">Event</th>
+                    <th scope="col">Ref</th>
+                    <th scope="col" className="num">Amount</th>
+                    <th scope="col">Summary</th>
+                    <th scope="col">Date (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activityRows.map((a) => (
+                    <tr key={a.activityId}>
+                      <td><span className={`badge ${a.source === 'energy_ledger' ? 'info' : 'muted'}`}>{a.source}</span></td>
+                      <td className="mono">{a.eventType}</td>
+                      <td className="mono">{a.referenceId}</td>
+                      <td className={`mono num ${num(a.amountSc) >= 0 ? 'emerald' : 'rose'}`}>
+                        {num(a.amountSc) >= 0 ? '+' : ''}{credits(a.amountSc)}
+                      </td>
+                      <td className="muted-text">{a.summary}</td>
+                      <td className="mono">{formatUtcDateTime(a.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : loading ? (
           <div className="loading-bar">Loading ledger entries…</div>
         ) : !entries.length ? (
           <div className="empty-state">
@@ -146,6 +281,7 @@ export default function Ledger() {
                     <th scope="col" className="num">Amount</th>
                     <th scope="col">Date (UTC)</th>
                     <th scope="col">Audit Note</th>
+                    <th scope="col">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,6 +321,24 @@ export default function Ledger() {
                           {t.reversesLedgerId ? `Reverses #${t.reversesLedgerId}` : ''}
                           {t.reversesLedgerId && t.reason ? ' · ' : ''}
                           {t.reason || (t.reversesLedgerId ? '' : '—')}
+                        </td>
+                        <td>
+                          {!isRev && st === 'completed' ? (
+                            <button
+                              type="button"
+                              className="btn-ghost sm btn-with-icon"
+                              onClick={() => {
+                                setDisputeTarget(t);
+                                setDisputeReason('');
+                                setErr('');
+                              }}
+                            >
+                              <ScaleIcon size={13} />
+                              <span>Raise Dispute</span>
+                            </button>
+                          ) : (
+                            <span className="muted-text mono">—</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -238,6 +392,41 @@ export default function Ledger() {
           onPageChange={setPage}
         />
       </SpotlightCard>
+
+      <AnimatePresence>
+        {disputeTarget && (
+          <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <motion.form role="dialog" aria-modal="true" className="modal-card" onSubmit={submitDispute}>
+              <div className="modal-head">
+                <h3>Raise Dispute · Ledger #{disputeTarget.entryId ?? disputeTarget.id}</h3>
+                <button type="button" className="icon-btn" aria-label="Close dispute dialog" onClick={() => setDisputeTarget(null)}>
+                  <CloseIcon size={16} />
+                </button>
+              </div>
+              <p className="modal-desc">
+                Submit a formal dispute for operator review. The ledger entry remains immutable while reviewed.
+              </p>
+              <label>
+                Reason (required, max 255 chars)
+                <textarea
+                  rows={3}
+                  maxLength={255}
+                  value={disputeReason}
+                  onChange={(e) => setDisputeReason(e.target.value)}
+                  placeholder="Describe the billing or meter discrepancy…"
+                  required
+                />
+              </label>
+              <div className="modal-actions">
+                <button type="button" className="btn-ghost" onClick={() => setDisputeTarget(null)}>Cancel</button>
+                <button type="submit" className="btn-primary" disabled={disputeBusy}>
+                  {disputeBusy ? 'Submitting…' : 'Submit Dispute'}
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

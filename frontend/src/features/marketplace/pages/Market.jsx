@@ -84,6 +84,17 @@ export default function Market() {
 
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
+  const [zoneTariff, setZoneTariff] = useState(null);
+  const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
+
+  useEffect(() => {
+    if (!actorId || !actorZoneId || typeof api.tariffs !== 'function') return undefined;
+    let active = true;
+    api.tariffs({ zoneId: actorZoneId, activeOnly: true }, actorId)
+      .then((res) => { if (active) setZoneTariff(toList(res)[0] ?? null); })
+      .catch(() => { if (active) setZoneTariff(null); });
+    return () => { active = false; };
+  }, [actorId, actorZoneId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -596,6 +607,11 @@ export default function Market() {
                 placeholder="e.g. 8.50"
                 required
               />
+              {zoneTariff && (
+                <span className="field-hint mono">
+                  Tariff range: {num(zoneTariff.minPricePerKwh).toFixed(2)}–{num(zoneTariff.maxPricePerKwh).toFixed(2)} SC/kWh
+                </span>
+              )}
             </label>
             <label>
               Valid for (hours)
@@ -791,6 +807,11 @@ export default function Market() {
                   onChange={(e) => setEditPrice(e.target.value)}
                   required
                 />
+                {zoneTariff && (
+                  <span className="field-hint mono">
+                    Allowed ({zoneTariff.planName}): {num(zoneTariff.minPricePerKwh).toFixed(2)}–{num(zoneTariff.maxPricePerKwh).toFixed(2)} SC/kWh
+                  </span>
+                )}
               </label>
               <label>
                 Expires At (UTC)

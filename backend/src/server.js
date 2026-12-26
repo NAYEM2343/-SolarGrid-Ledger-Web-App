@@ -6,8 +6,14 @@ import { createRepositories } from './repositories/index.js';
 
 async function start() {
   const config = loadConfig();
-  const { energy: repository, marketplace: marketplaceRepository, tradeService, pool } =
-    createRepositories(config);
+  const {
+    energy: repository,
+    marketplace: marketplaceRepository,
+    operations: operationsRepository,
+    tradeSeed,
+    tradeService,
+    pool,
+  } = createRepositories(config);
 
   if (config.dataSource === 'mysql') {
     const dbCheck = await checkDatabaseConnection(pool);
@@ -24,6 +30,8 @@ async function start() {
   const app = createApp({
     repository,
     marketplaceRepository,
+    operationsRepository,
+    tradeSeed,
     tradeService,
     dbPool: pool,
     config,

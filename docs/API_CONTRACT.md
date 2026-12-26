@@ -26,7 +26,7 @@ Trade execution sets `Idempotency-Replayed: true|false` (exposed via CORS).
 | `GET` | `/health/ready` | Public | Readiness check (`200` mock or MySQL connected; `503` if MySQL unreachable). |
 | `GET` | `/api/auth/accounts` | Public | Demo accounts grouped into `{ users, admins }` (includes fictional email, `walletBalance`, `isActive`). |
 | `POST` | `/api/auth/login` | Public | Sign in by `{ email }` OR `{ participantId }`; returns `{ participant, portal }`; `403 ACCOUNT_INACTIVE` if suspended. |
-| `GET` | `/api/admin/overview` | Required (`operator`) | Platform KPI snapshot (`pendingVerifications`, `totalZones`, `onlineZones`, `totalParticipants`, `activeParticipants`, `openListings`, `completedTrades`, `reversedTrades`, `totalVerifiedSurplusKwh`). |
+| `GET` | `/api/admin/overview` | Required (`operator`) | Platform KPI snapshot (`pendingVerifications`, `totalZones`, `onlineZones`, `totalParticipants`, `activeParticipants`, `openListings`, `completedTrades`, `reversedTrades`, `totalVerifiedSurplusKwh`, plus `activeSmartMeters`, `openMaintenanceLogs`, `openDisputes`, `issuedCertificates`). |
 | `GET` | `/api/zones` | Public | List microgrid zones. |
 | `GET` | `/api/zones/summary` | Public | Subquery-first per-zone energy summary (`zoneId`, `from`, `to`, `status`). |
 | `PATCH` | `/api/zones/:id/status` | Required (`operator`) | Update zone `gridStatus` (`online` \| `degraded` \| `offline`). **Deferred DB note:** requires `UPDATE` grant on `microgrid_zones` in MySQL mode. |
@@ -41,7 +41,24 @@ Trade execution sets `Idempotency-Replayed: true|false` (exposed via CORS).
 | `POST` | `/api/simulator/start` | Required (`operator`) | Start grid-wide auto-telemetry timer (`intervalSec` `5..300`, `weather`, `solarHour` `0..23`, `autoAdvanceHour`, `maxTicks` `1..200`, optional `runImmediately`). Always starts paused on boot. |
 | `POST` | `/api/simulator/stop` | Required (`operator`) | Stop grid-wide auto-telemetry timer cleanly (`stoppedReason: "operator_stopped"`). |
 | `POST` | `/api/simulator/tick` | Required (`operator`) | Execute 1 immediate grid-wide batch of simulated **unverified** readings across active non-operator residents (`weather`, `solarHour`). |
-| `POST` | `/api/simulator/generate-self` | Required (`prosumer`, `consumer`) | Generate and persist 1 simulated **unverified** reading strictly for the signed-in resident (`weather`, `solarHour`). Rejects operators (`403 OPERATOR_NO_METER`) and suspended accounts (`403 ACCOUNT_INACTIVE`). |
+| `POST` | `/api/simulator/generate-self` | Required (`prosumer`, `consumer`) | Generate and persist 1 simulated **unverified** reading strictly for the signed-in resident (`weather`, `solarHour`). Rejects operators (`403 OPERATOR_NO_METER`) and suspended accounts (`403 ACCOUNT_INACTIVE`). Honors `smart_meters.meterStatus`. |
+| `GET` | `/api/meters` | Required | List smart meters (residents scoped to self or own zone; operator sees all). Filters: `zoneId`, `participantId`, `status`, `inverterModel`. |
+| `GET` | `/api/meters/models` | Required | Distinct inverter model list (`SELECT DISTINCT` equivalent). |
+| `PATCH` | `/api/meters/:id/status` | Required (`operator`) | Set meter status (`active` \| `maintenance` \| `faulty`); auto-appends a `grid_maintenance_logs` record. |
+| `GET` | `/api/tariffs` | Required | List zone tariff plans (`zoneId`, `activeOnly`). |
+| `PATCH` | `/api/tariffs/:id` | Required (`operator`) | Update tariff plan (`0.01 <= minPricePerKwh < maxPricePerKwh <= 1000`, `utilityFeedInRate >= 0`, `0.001 <= co2FactorKgPerKwh <= 5.000`). Enforced on `POST`/`PATCH /api/listings` (`400 TARIFF_PRICE_OUT_OF_RANGE`). |
+| `GET` | `/api/wallets/transactions` | Required | Append-only wallet statement (`OPENING_CREDIT`, `TRADE_DEBIT`, `TRADE_CREDIT`, `REVERSAL_REFUND`, `REVERSAL_CLAWBACK`). Residents scoped to self; operator sees all. |
+| `GET` | `/api/wallets/activity` | Required | Unified chronological feed combining `energy_ledger` + `wallet_transactions` (`UNION` equivalent). |
+| `GET` | `/api/maintenance` | Required | List grid maintenance logs (`zoneId`, `meterId`, `eventType`, `openOnly`). |
+| `POST` | `/api/maintenance` | Required (`operator`) | Create a maintenance event (`OUTAGE` \| `DEGRADATION` \| `INSPECTION` \| `METER_FAULT` \| `RESTORED`). Also auto-logged on zone/meter status changes. |
+| `PATCH` | `/api/maintenance/:id/resolve` | Required (`operator`) | Mark log resolved (`409 ALREADY_RESOLVED` if already closed). |
+| `GET` | `/api/disputes` | Required | List trade disputes (residents see own/counterparty cases; operator sees all). Filters: `status`, `zoneId`. |
+| `POST` | `/api/disputes` | Required (buyer/seller) | Open dispute on unreversed `P2P_TRADE` (`409 DISPUTE_ALREADY_OPEN`, `409 TRADE_ALREADY_REVERSED`). |
+| `DELETE` | `/api/disputes/:id` | Required (raiser) | Withdraw an `open` dispute (`409 DISPUTE_NOT_OPEN` otherwise; demonstrates real `DELETE` vs append-only ledger). |
+| `PATCH` | `/api/disputes/:id/resolve` | Required (`operator`) | `{ action: "dismiss" \| "reverse", resolutionNote }`; `"reverse"` runs atomic append-only ledger reversal + wallet refund/clawback. |
+| `GET` | `/api/certificates` | Required | List issued carbon certificates (residents scoped to self; operator sees all). |
+| `GET` | `/api/certificates/summary` | Required | Zone-level grouped CO₂ certificate totals with `?minOffsetKg=` (`GROUP BY ... HAVING` equivalent). |
+| `POST` | `/api/certificates/issue` | Required (`operator`) | Issue verified CO₂ certificate for `{ participantId, periodStart, periodEnd }` using zone tariff CO₂ factor (`409 NO_VERIFIED_GENERATION`, `409 CERTIFICATE_ALREADY_ISSUED`). |
 | `GET` | `/api/listings` | Optional | Filter/sort/paginate listings (`zoneId`, `sellerId`, `status`, `minKwh`, `maxKwh`, `minPrice`, `maxPrice`, `q`, `sort`, `page`, `limit`). Returns server-derived `actions.{canEdit, canCancel}` and derived effective `status`. |
 | `GET` | `/api/listings/:id` | Optional | Single listing detail with `actions`. |
 | `POST` | `/api/listings` | Required (`prosumer`) | Create open listing (`quantityKwh`, `pricePerKwh`, optional `expiresAt <= 30d`). Enforces verified surplus capacity. |
