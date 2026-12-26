@@ -69,7 +69,7 @@ export default function UserImpactPage() {
       {err && <p className="msg-err" role="alert">{err}</p>}
 
       <section className="bento-kpis" aria-label="Environmental impact summary">
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">My CO₂ Offset (Est.)</span>
             <span className="kpi-icon is-emerald"><LeafIcon size={16} /></span>
@@ -78,7 +78,7 @@ export default function UserImpactPage() {
           <span className="kpi-sub">All {myReadings.length} verified readings</span>
         </SpotlightCard>
 
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--amber) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">My Verified Generation</span>
             <span className="kpi-icon is-amber"><SunIcon size={16} /></span>
@@ -87,7 +87,7 @@ export default function UserImpactPage() {
           <span className="kpi-sub">Lifetime verified output</span>
         </SpotlightCard>
 
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--cyan) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">Neighborhood CO₂ Offset</span>
             <span className="kpi-icon is-cyan"><ActivityIcon size={16} /></span>
@@ -96,7 +96,7 @@ export default function UserImpactPage() {
           <span className="kpi-sub">Default 30-day window</span>
         </SpotlightCard>
 
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">My Share of Grid Solar</span>
             <span className="kpi-icon is-emerald"><TrendingUpIcon size={16} /></span>

@@ -133,7 +133,7 @@ export default function AdminVerificationsPage() {
           {simRunning && (
             <span className="live-pill is-running">
               <span className="live-dot" aria-hidden="true" />
-              AUTO-TELEMETRY RUNNING
+              Live Meter Feed
             </span>
           )}
           <span className={`badge ${meta.total > 0 ? 'warn' : 'ok'}`}>
@@ -142,7 +142,7 @@ export default function AdminVerificationsPage() {
         </div>
       </header>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="filter-grid">
           <label>
             Search Participant (this page)

@@ -43,8 +43,8 @@ export function EnergyTimeChart({ periods = [] }) {
   return (
     <div className="chart-wrap">
       <div className="chart-legend">
-        <span><i className="legend-swatch" style={{ background: '#f59e0b' }} /> Generated (kWh)</span>
-        <span><i className="legend-swatch" style={{ background: '#22d3ee' }} /> Consumed (kWh)</span>
+        <span><i className="legend-swatch" style={{ background: 'var(--amber)' }} /> Generated (kWh)</span>
+        <span><i className="legend-swatch" style={{ background: 'var(--cyan)' }} /> Consumed (kWh)</span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -56,8 +56,8 @@ export function EnergyTimeChart({ periods = [] }) {
           const y = PAD.top + CH * (1 - t);
           return (
             <g key={t}>
-              <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="rgba(148,163,184,0.14)" strokeWidth="1" />
-              <text x={PAD.left - 8} y={y + 3.5} textAnchor="end" fill="#94a3b8" fontSize="9.5" fontFamily="IBM Plex Mono, monospace">
+              <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="color-mix(in srgb, var(--text) 14%, transparent)" strokeWidth="1" />
+              <text x={PAD.left - 8} y={y + 3.5} textAnchor="end" fill="var(--muted)" fontSize="9.5" fontFamily="Archivo, sans-serif">
                 {(maxVal * t).toFixed(maxVal >= 100 ? 0 : 1)}
               </text>
             </g>
@@ -78,7 +78,7 @@ export function EnergyTimeChart({ periods = [] }) {
                 width={barW}
                 height={Math.max(g > 0 ? 1.5 : 0, gH)}
                 rx="2"
-                fill="#f59e0b"
+                fill="var(--amber)"
               >
                 <title>{`${p.periodLabel}: Generated ${g.toFixed(2)} kWh`}</title>
               </rect>
@@ -88,7 +88,7 @@ export function EnergyTimeChart({ periods = [] }) {
                 width={barW}
                 height={Math.max(c > 0 ? 1.5 : 0, cH)}
                 rx="2"
-                fill="#22d3ee"
+                fill="var(--cyan)"
               >
                 <title>{`${p.periodLabel}: Consumed ${c.toFixed(2)} kWh`}</title>
               </rect>
@@ -97,9 +97,9 @@ export function EnergyTimeChart({ periods = [] }) {
                   x={cx}
                   y={H - 10}
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill="var(--muted)"
                   fontSize="9.5"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {shortLabel(p.periodLabel ?? p.periodStart)}
                 </text>
@@ -129,7 +129,7 @@ export function TradeVolumeChart({ periods = [] }) {
   return (
     <div className="chart-wrap">
       <div className="chart-legend">
-        <span><i className="legend-swatch" style={{ background: '#10b981' }} /> Traded Volume (kWh)</span>
+        <span><i className="legend-swatch" style={{ background: 'var(--emerald)' }} /> Traded Volume (kWh)</span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -141,8 +141,8 @@ export function TradeVolumeChart({ periods = [] }) {
           const y = PAD.top + CH * (1 - t);
           return (
             <g key={t}>
-              <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="rgba(148,163,184,0.14)" strokeWidth="1" />
-              <text x={PAD.left - 8} y={y + 3.5} textAnchor="end" fill="#94a3b8" fontSize="9.5" fontFamily="IBM Plex Mono, monospace">
+              <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="color-mix(in srgb, var(--text) 14%, transparent)" strokeWidth="1" />
+              <text x={PAD.left - 8} y={y + 3.5} textAnchor="end" fill="var(--muted)" fontSize="9.5" fontFamily="Archivo, sans-serif">
                 {(maxVal * t).toFixed(maxVal >= 50 ? 0 : 1)}
               </text>
             </g>
@@ -163,7 +163,7 @@ export function TradeVolumeChart({ periods = [] }) {
                 width={barW}
                 height={Math.max(kwh > 0 ? 1.5 : 0, h)}
                 rx="2.5"
-                fill="#10b981"
+                fill="var(--emerald)"
               >
                 <title>{`${p.periodLabel}: ${kwh.toFixed(3)} kWh · ${count} trade${count === 1 ? '' : 's'} · ${credits(amt)}`}</title>
               </rect>
@@ -172,9 +172,9 @@ export function TradeVolumeChart({ periods = [] }) {
                   x={cx}
                   y={H - 10}
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill="var(--muted)"
                   fontSize="9.5"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {shortLabel(p.periodLabel ?? p.periodStart)}
                 </text>

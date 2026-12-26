@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
 import { formatHealthStatus } from '../../services/liveApi.js';
+import ThemeSwitch from '../common/ThemeSwitch.jsx';
 import { useSession } from '../../services/session.jsx';
 import { BoltIcon, CloseIcon, LogoutIcon, MenuIcon } from '../common/AppIcons.jsx';
-import AuroraCanvas from '../motion/AuroraCanvas.jsx';
 
 const ADMIN_NAV = [
   ['/admin/overview', 'Overview'],
@@ -36,7 +35,6 @@ export default function AdminShell() {
   return (
     <div className="app-frame admin-frame">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <AuroraCanvas variant="admin" />
       <header className="nav-shell admin-bar">
         <div className="nav-bar">
           <div className="brand">
@@ -46,7 +44,7 @@ export default function AdminShell() {
             <div>
               <div className="admin-brand-row">
                 <strong>SolarGrid</strong>
-                <span className="admin-badge">ADMIN CONSOLE</span>
+                <span className="admin-badge">Admin console</span>
               </div>
               <span className={`status-chip ${statusTone}`}>
                 <i className="pulse-dot" />
@@ -76,13 +74,6 @@ export default function AdminShell() {
                   aria-current={active ? 'page' : undefined}
                   className={`dock-link ${active ? 'active' : ''}`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="admin-nav-pill"
-                      className="dock-pill admin-dock-pill"
-                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    />
-                  )}
                   <span className="dock-text">{label}</span>
                 </NavLink>
               );
@@ -92,10 +83,11 @@ export default function AdminShell() {
           <div className={`identity-box ${menuOpen ? 'is-open' : ''}`}>
             {actor && (
               <div className="wallet-chip admin-actor-chip">
-                <span className="role-tag">OPERATOR</span>
+                <span className="role-tag">Operator</span>
                 <span className="actor-chip-name">{actor.name}</span>
               </div>
             )}
+            <ThemeSwitch />
             <button type="button" className="btn-ghost sm btn-with-icon" onClick={handleLogout}>
               <LogoutIcon size={14} />
               <span>Switch / Logout</span>
@@ -112,20 +104,9 @@ export default function AdminShell() {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-        <motion.main
-          id="main-content"
-          key={pathname}
-          className="container page-main"
-          tabIndex={-1}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <Outlet />
-        </motion.main>
-      </AnimatePresence>
+      <main id="main-content" key={pathname} className="container page-main" tabIndex={-1}>
+        <Outlet />
+      </main>
     </div>
   );
 }

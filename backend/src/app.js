@@ -113,6 +113,7 @@ export function createApp({
       repository,
       readingsService,
       operationsRepository,
+      nodeEnv: config.nodeEnv,
       clock,
       logger,
     });

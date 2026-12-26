@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
 import { formatHealthStatus, num } from '../../services/liveApi.js';
+import ThemeSwitch from '../common/ThemeSwitch.jsx';
 import { useSession } from '../../services/session.jsx';
 import { CloseIcon, LogoutIcon, MenuIcon, SunIcon } from '../common/AppIcons.jsx';
-import AuroraCanvas from '../motion/AuroraCanvas.jsx';
 import CountUp from '../motion/CountUp.jsx';
 
 const USER_NAV = [
@@ -35,7 +34,6 @@ export default function UserShell() {
   return (
     <div className="app-frame user-frame">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <AuroraCanvas variant="resident" />
       <header className="nav-shell">
         <div className="nav-bar">
           <div className="brand">
@@ -72,13 +70,6 @@ export default function UserShell() {
                   aria-current={active ? 'page' : undefined}
                   className={`dock-link ${active ? 'active' : ''}`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="user-nav-pill"
-                      className="dock-pill"
-                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    />
-                  )}
                   <span className="dock-text">{label}</span>
                 </NavLink>
               );
@@ -95,6 +86,7 @@ export default function UserShell() {
                 </strong>
               </div>
             )}
+            <ThemeSwitch />
             <button type="button" className="btn-ghost sm btn-with-icon" onClick={handleLogout}>
               <LogoutIcon size={14} />
               <span>Switch / Logout</span>
@@ -111,20 +103,9 @@ export default function UserShell() {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-        <motion.main
-          id="main-content"
-          key={pathname}
-          className="container page-main"
-          tabIndex={-1}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <Outlet />
-        </motion.main>
-      </AnimatePresence>
+      <main id="main-content" key={pathname} className="container page-main" tabIndex={-1}>
+        <Outlet />
+      </main>
     </div>
   );
 }

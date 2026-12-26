@@ -133,11 +133,6 @@ export const api = {
   reverseLedger: (id, reason, actorId) =>
     request(`/api/ledger/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: { reason }, actorId }),
   simulatorStatus: (actorId, opts = {}) => request('/api/simulator/status', { actorId, ...opts }),
-  simulatorStart: (config, actorId) => request('/api/simulator/start', { method: 'POST', body: config, actorId }),
-  simulatorStop: (actorId) => request('/api/simulator/stop', { method: 'POST', actorId }),
-  simulatorTick: (options, actorId) => request('/api/simulator/tick', { method: 'POST', body: options, actorId }),
-  simulatorGenerateSelf: (options, actorId) =>
-    request('/api/simulator/generate-self', { method: 'POST', body: options, actorId }),
   meters: (query, actorId) => request('/api/meters', { query, actorId }),
   meterModels: (actorId) => request('/api/meters/models', { actorId }),
   updateMeterStatus: (id, meterStatus, actorId, notes) =>

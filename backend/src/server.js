@@ -42,6 +42,11 @@ async function start() {
     console.log(
       `SolarGrid Ledger API listening on http://localhost:${config.port} [${config.dataSource}${note}]`,
     );
+    app.locals.simulatorService?.startAutomaticFeed({
+      enabled: config.autoTelemetry?.enabled,
+      intervalSec: config.autoTelemetry?.intervalSec,
+      maxTicks: config.autoTelemetry?.maxTicks,
+    });
   });
 
   const shutdown = async () => {

@@ -51,12 +51,32 @@ export function loadConfig(env = process.env) {
     }
   }
 
+  const nodeEnv = env.NODE_ENV ?? 'development';
+  const autoTelemetryEnabled =
+    nodeEnv === 'test'
+      ? false
+      : env.AUTO_TELEMETRY_ENABLED === undefined
+        ? true
+        : !['false', '0', 'no', 'off'].includes(String(env.AUTO_TELEMETRY_ENABLED).trim().toLowerCase());
+  const rawAutoInterval = Number.parseInt(env.AUTO_TELEMETRY_INTERVAL_SEC ?? '30', 10);
+  const autoTelemetryIntervalSec = Number.isFinite(rawAutoInterval)
+    ? Math.min(300, Math.max(10, rawAutoInterval))
+    : 30;
+  const rawAutoMaxTicks = Number.parseInt(env.AUTO_TELEMETRY_MAX_TICKS ?? '120', 10);
+  const autoTelemetryMaxTicks =
+    Number.isFinite(rawAutoMaxTicks) && rawAutoMaxTicks > 0 ? Math.min(1000, rawAutoMaxTicks) : 120;
+
   return {
     port,
-    nodeEnv: env.NODE_ENV ?? 'development',
+    nodeEnv,
     corsOrigin,
     dataSource,
     db,
     reportingAliasSalt: env.REPORTING_ALIAS_SALT ?? 'change-me-demo-salt',
+    autoTelemetry: {
+      enabled: autoTelemetryEnabled,
+      intervalSec: autoTelemetryIntervalSec,
+      maxTicks: autoTelemetryMaxTicks,
+    },
   };
 }

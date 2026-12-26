@@ -1,45 +1,14 @@
-import { forwardRef, useRef } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { forwardRef } from 'react';
+import { motion } from 'motion/react';
 
-/* Subtle pointer-aware surface card for key panels & Bento KPIs */
+/* Plain panel: no pointer glow and no entrance animation */
 const SpotlightCard = forwardRef(function SpotlightCard(
-  {
-    children,
-    className = '',
-    spotlightColor = 'rgba(245, 158, 11, 0.12)',
-    as = 'div',
-    ...motionProps
-  },
-  forwardedRef,
+  { children, className = '', spotlightColor, as = 'div', ...motionProps },
+  ref,
 ) {
-  const still = useReducedMotion();
-  const localRef = useRef(null);
   const Comp = motion[as] || motion.div;
-
-  const setRef = (node) => {
-    localRef.current = node;
-    if (typeof forwardedRef === 'function') forwardedRef(node);
-    else if (forwardedRef) forwardedRef.current = node;
-  };
-
-  const onMove = (e) => {
-    if (still) return;
-    const el = localRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-    el.style.setProperty('--my', `${e.clientY - rect.top}px`);
-    el.style.setProperty('--spot', spotlightColor);
-  };
-
   return (
-    <Comp
-      ref={setRef}
-      onMouseMove={onMove}
-      className={`spot-card ${className}`}
-      {...motionProps}
-    >
-      {!still && <div className="spot-glow" aria-hidden="true" />}
+    <Comp ref={ref} className={`spot-card ${className}`} {...motionProps} initial={false}>
       <div className="spot-inner">{children}</div>
     </Comp>
   );

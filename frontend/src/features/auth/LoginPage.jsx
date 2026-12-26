@@ -10,7 +10,7 @@ import {
   ShieldCheckIcon,
   SunIcon,
 } from '../../components/common/AppIcons.jsx';
-import AuroraCanvas from '../../components/motion/AuroraCanvas.jsx';
+import ThemeSwitch from '../../components/common/ThemeSwitch.jsx';
 import BlurText from '../../components/motion/BlurText.jsx';
 import MagneticTabs from '../../components/motion/MagneticTabs.jsx';
 import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
@@ -27,7 +27,7 @@ function getInitials(name) {
 function TopologyPreview({ zones, residentCount, isAdmin }) {
   const still = useReducedMotion();
   const nodes = zones;
-  const accent = isAdmin ? '#22d3ee' : '#f59e0b';
+  const accent = isAdmin ? 'var(--cyan)' : 'var(--amber)';
   const count = nodes.length;
   const viewW = 560;
   const busY = 132;
@@ -54,14 +54,14 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
             const cx = 30 + slot * (idx + 0.5);
             const pathD = `M ${cx} 64 C ${cx} 102, 280 100, 280 ${busY}`;
             const status = node.gridStatus ?? 'online';
-            const dotColor = status === 'online' ? '#10b981' : status === 'degraded' ? '#f59e0b' : '#f43f5e';
+            const dotColor = status === 'online' ? 'var(--emerald)' : status === 'degraded' ? 'var(--amber)' : 'var(--rose)';
             const boxW = Math.min(160, Math.max(100, slot - 16));
             const label = String(node.name);
             const clipped = label.length > 18 ? `${label.slice(0, 17)}…` : label;
 
             return (
               <g key={node.id}>
-                <path d={pathD} fill="none" stroke="rgba(148, 163, 184, 0.24)" strokeWidth="2" strokeLinecap="round" />
+                <path d={pathD} fill="none" stroke="color-mix(in srgb, var(--text) 24%, transparent)" strokeWidth="2" strokeLinecap="round" />
                 {status !== 'offline' && (
                   <motion.path
                     d={pathD}
@@ -85,27 +85,27 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
                   width={boxW}
                   height="46"
                   rx="10"
-                  fill="rgba(11, 18, 32, 0.94)"
-                  stroke={status === 'degraded' ? 'rgba(245, 158, 11, 0.5)' : 'rgba(148, 163, 184, 0.22)'}
+                  fill="var(--surface-inset)"
+                  stroke={status === 'degraded' ? 'color-mix(in srgb, var(--amber) 50%, transparent)' : 'color-mix(in srgb, var(--text) 22%, transparent)'}
                   strokeWidth="1.2"
                 />
                 <circle cx={cx - boxW / 2 + 14} cy={41} r="4" fill={dotColor} />
                 <text
                   x={cx - boxW / 2 + 25}
                   y={38}
-                  fill="#f1f5f9"
+                  fill="var(--text)"
                   fontSize="10.5"
                   fontWeight="600"
-                  fontFamily="IBM Plex Sans, sans-serif"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {clipped}
                 </text>
                 <text
                   x={cx - boxW / 2 + 25}
                   y={52}
-                  fill="#94a3b8"
+                  fill="var(--muted)"
                   fontSize="9"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {status}
                 </text>
@@ -119,7 +119,7 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
             width="252"
             height="46"
             rx="11"
-            fill="rgba(14, 22, 38, 0.96)"
+            fill="var(--surface-inset)"
             stroke={accent}
             strokeOpacity="0.62"
             strokeWidth="1.4"
@@ -128,10 +128,10 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
             x="280"
             y="150"
             textAnchor="middle"
-            fill="#f1f5f9"
+            fill="var(--text)"
             fontSize="11.5"
             fontWeight="600"
-            fontFamily="IBM Plex Sans, sans-serif"
+            fontFamily="Archivo, sans-serif"
           >
             Neighborhood Energy Ledger
           </text>
@@ -141,7 +141,7 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
             textAnchor="middle"
             fill={accent}
             fontSize="9.2"
-            fontFamily="IBM Plex Mono, monospace"
+            fontFamily="Archivo, sans-serif"
           >
             ATOMIC P2P · APPEND-ONLY
           </text>
@@ -256,8 +256,8 @@ export default function LoginPage() {
 
   return (
     <div className={`app-frame login-page ${isAdmin ? 'theme-admin' : 'theme-resident'}`}>
-      <AuroraCanvas variant={isAdmin ? 'admin' : 'resident'} />
       <main className="container login-split">
+        <ThemeSwitch />
         <section className="login-hero" aria-label="SolarGrid Ledger overview">
           <div className="brand login-brand">
             <span className={`brand-mark ${isAdmin ? 'admin-mark' : ''}`} aria-hidden="true">
@@ -276,7 +276,7 @@ export default function LoginPage() {
             <h1 className="hero-title">
               <BlurText text="Trade rooftop sunshine" as="span" className="hero-title__line" delay={0.04} />
               <motion.span
-                className="hero-title__line hero-accent-line"
+                className="hero-title__line"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
@@ -302,7 +302,7 @@ export default function LoginPage() {
         <section className="login-auth-col" aria-label="Portal sign-in">
           <SpotlightCard
             className={`auth-card ${isAdmin ? 'is-admin' : 'is-resident'}`}
-            spotlightColor={isAdmin ? 'rgba(34, 211, 238, 0.12)' : 'rgba(245, 158, 11, 0.12)'}
+            spotlightColor={isAdmin ? 'color-mix(in srgb, var(--cyan) 12%, transparent)' : 'color-mix(in srgb, var(--amber) 12%, transparent)'}
           >
             <MagneticTabs
               layoutId="login-portal-tab"

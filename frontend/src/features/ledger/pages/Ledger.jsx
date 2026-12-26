@@ -121,7 +121,7 @@ export default function Ledger() {
 
       {summary && (
         <section className="bento-kpis" aria-label="Personal trading summary">
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.14)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--cyan) 14%, transparent)">
             <div className="kpi-head">
               <span className="kpi-label">Energy Bought</span>
               <span className="kpi-icon is-cyan"><ActivityIcon size={16} /></span>
@@ -131,7 +131,7 @@ export default function Ledger() {
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 14%, transparent)">
             <div className="kpi-head">
               <span className="kpi-label">Energy Sold</span>
               <span className="kpi-icon is-emerald"><SunIcon size={16} /></span>
@@ -141,7 +141,7 @@ export default function Ledger() {
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(244, 63, 94, 0.14)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--rose) 14%, transparent)">
             <div className="kpi-head">
               <span className="kpi-label">Credits Spent</span>
               <span className="kpi-icon is-rose"><WalletIcon size={16} /></span>
@@ -151,7 +151,7 @@ export default function Ledger() {
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.14)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--amber) 14%, transparent)">
             <div className="kpi-head">
               <span className="kpi-label">Credits Earned</span>
               <span className="kpi-icon is-amber"><WalletIcon size={16} /></span>

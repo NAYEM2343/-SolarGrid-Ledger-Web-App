@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminOverviewPage from '../AdminOverviewPage.jsx';
 import { api } from '../../../services/liveApi.js';
@@ -13,9 +13,6 @@ vi.mock('../../../services/liveApi.js', async () => {
       adminOverview: vi.fn(),
       zoneSummary: vi.fn(),
       simulatorStatus: vi.fn(),
-      simulatorStart: vi.fn(),
-      simulatorStop: vi.fn(),
-      simulatorTick: vi.fn(),
     },
   };
 });
@@ -33,101 +30,34 @@ describe('AdminOverviewPage', () => {
       completedTrades: 4,
       reversedTrades: 0,
       totalVerifiedSurplusKwh: 120.5,
+      activeSmartMeters: 8,
+      openMaintenanceLogs: 2,
+      openDisputes: 1,
+      issuedCertificates: 3,
     });
     api.zoneSummary.mockResolvedValue({
       zones: [{ zoneId: 1, name: 'Riverside Cluster', generatedKwh: 100, consumedKwh: 40, gridStatus: 'online' }],
     });
     api.simulatorStatus.mockResolvedValue({
-      running: false,
-      intervalSec: 15,
+      running: true,
+      lastTickAt: '2026-12-26T10:00:00.000Z',
+      ticksCompleted: 3,
+      totalReadingsGenerated: 27,
+      currentSolarHour: 14,
       weather: 'sunny',
-      solarHour: 12,
-      autoAdvanceHour: true,
-      maxTicks: 60,
-      ticksCompleted: 0,
-      totalReadingsGenerated: 0,
-      lastTickAt: null,
-      recentEvents: [],
     });
   });
 
-  it('renders grouped KPIs and auto-telemetry simulator panel in paused state', async () => {
+  it('renders grouped KPIs, live meter feed status, and no manual simulator controls', async () => {
     renderWithSession(<AdminOverviewPage />, { session: { actor: mockParticipants[2], portal: 'admin' } });
-    expect(await screen.findByText('Virtual Smart-Meter Auto-Telemetry (Simulation)')).toBeInTheDocument();
-    expect(screen.getByText('PAUSED')).toBeInTheDocument();
+    expect(await screen.findByText('Smart-Meter Feed · Live')).toBeInTheDocument();
+    expect(screen.getByText(/Last synced:/i)).toBeInTheDocument();
     expect(screen.getByText('Grid Health')).toBeInTheDocument();
     expect(screen.getByText('Audit')).toBeInTheDocument();
-    expect(screen.getByText(/preserve verified-surplus integrity/i)).toBeInTheDocument();
-  });
+    expect(screen.getByText('Active Smart Meters')).toBeInTheDocument();
 
-  it('starts and stops auto-telemetry cleanly through the simulator API', async () => {
-    api.simulatorStart.mockResolvedValue({
-      running: true,
-      intervalSec: 10,
-      weather: 'partly_cloudy',
-      solarHour: 13,
-      autoAdvanceHour: true,
-      maxTicks: 60,
-      ticksCompleted: 1,
-      totalReadingsGenerated: 9,
-      lastTickAt: '2026-12-26T10:00:00.000Z',
-      recentEvents: [{ tickAt: '2026-12-26T10:00:00.000Z', solarHour: 12, weather: 'partly_cloudy', createdCount: 9 }],
-    });
-    api.simulatorStop.mockResolvedValue({
-      running: false,
-      intervalSec: 10,
-      weather: 'partly_cloudy',
-      solarHour: 13,
-      autoAdvanceHour: true,
-      maxTicks: 60,
-      ticksCompleted: 1,
-      totalReadingsGenerated: 9,
-      lastTickAt: '2026-12-26T10:00:00.000Z',
-      recentEvents: [],
-    });
-
-    renderWithSession(<AdminOverviewPage />, { session: { actor: mockParticipants[2], portal: 'admin' } });
-    await screen.findByRole('button', { name: /Start Auto-Telemetry/i });
-
-    fireEvent.change(screen.getByLabelText(/Simulated weather/i), { target: { value: 'partly_cloudy' } });
-    fireEvent.change(screen.getByLabelText(/Auto-telemetry interval/i), { target: { value: '10' } });
-    fireEvent.click(screen.getByRole('button', { name: /Start Auto-Telemetry/i }));
-
-    await waitFor(() =>
-      expect(api.simulatorStart).toHaveBeenCalledWith(
-        {
-          intervalSec: 10,
-          weather: 'partly_cloudy',
-          solarHour: 12,
-          autoAdvanceHour: true,
-          runImmediately: true,
-        },
-        10,
-      ),
-    );
-    expect(await screen.findByText('AUTO-TELEMETRY RUNNING')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Stop Auto-Telemetry/i }));
-    await waitFor(() => expect(api.simulatorStop).toHaveBeenCalledWith(10));
-    expect(await screen.findByText('PAUSED')).toBeInTheDocument();
-  });
-
-  it('triggers a single immediate grid tick and reports created readings', async () => {
-    api.simulatorTick.mockResolvedValue({
-      solarHour: 12,
-      weather: 'sunny',
-      createdCount: 9,
-      skippedCount: 0,
-      nextSolarHour: 13,
-    });
-
-    renderWithSession(<AdminOverviewPage />, { session: { actor: mockParticipants[2], portal: 'admin' } });
-    await screen.findByRole('button', { name: /Generate 1 Grid Tick Now/i });
-
-    fireEvent.click(screen.getByRole('button', { name: /Generate 1 Grid Tick Now/i }));
-    await waitFor(() =>
-      expect(api.simulatorTick).toHaveBeenCalledWith({ weather: 'sunny', solarHour: 12 }, 10),
-    );
-    expect(await screen.findByRole('status')).toHaveTextContent('Generated 9 unverified readings for 12:00');
+    expect(screen.queryByText(/Virtual Smart-Meter Auto-Telemetry/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Start Auto-Telemetry/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Generate 1 Grid Tick Now/i })).not.toBeInTheDocument();
   });
 });

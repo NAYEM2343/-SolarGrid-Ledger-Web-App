@@ -258,7 +258,7 @@ export default function AdminOperationsPage() {
       {note && <p className="msg-ok" role="status">{note}</p>}
 
       {tab === 'meters' && (
-        <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
           <div className="section-head">
             <div>
               <h2 className="btn-with-icon"><CpuIcon size={17} /> <span>Smart Meters Registry</span></h2>
@@ -354,7 +354,7 @@ export default function AdminOperationsPage() {
       )}
 
       {tab === 'maintenance' && (
-        <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
           <div className="section-head">
             <div>
               <h2 className="btn-with-icon"><WrenchIcon size={17} /> <span>Grid Maintenance Logs</span></h2>
@@ -443,7 +443,7 @@ export default function AdminOperationsPage() {
       )}
 
       {tab === 'tariffs' && (
-        <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
           <div className="section-head">
             <div>
               <h2>Zone Tariff Plans</h2>
@@ -478,7 +478,7 @@ export default function AdminOperationsPage() {
 
       {tab === 'certificates' && (
         <>
-          <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+          <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
             <div className="section-head">
               <div>
                 <h2 className="btn-with-icon"><AwardIcon size={17} /> <span>Issue Carbon Certificate</span></h2>
@@ -508,7 +508,7 @@ export default function AdminOperationsPage() {
             </form>
           </SpotlightCard>
 
-          <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+          <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
             <div className="section-head">
               <div>
                 <h2>Zone Summary (GROUP BY … HAVING)</h2>
@@ -553,7 +553,7 @@ export default function AdminOperationsPage() {
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+          <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
             <div className="section-head">
               <h2>Issued Carbon Certificates</h2>
               <span className="badge ok">{certs.length} Issued</span>

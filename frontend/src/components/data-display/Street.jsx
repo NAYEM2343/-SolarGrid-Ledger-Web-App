@@ -49,11 +49,7 @@ export default function Street({
         role="group"
         aria-label="Microgrid zone topology with online, degraded, and offline states"
         style={{
-          background: `radial-gradient(circle at ${Math.round(8 + sun * 84)}% ${Math.round(
-            48 - day * 30,
-          )}%, rgba(245,158,11,${0.12 + day * 0.2}), transparent 44%), linear-gradient(180deg, color-mix(in srgb, #0f2942 ${
-            day * 62
-          }%, #070b14) 0%, #0b1120 100%)`,
+          background: 'linear-gradient(180deg, var(--sky-top), var(--sky-bottom))',
         }}
       >
         <defs>
@@ -68,7 +64,7 @@ export default function Street({
 
         <motion.circle
           r="20"
-          fill="#fbbf24"
+          fill="#ffcc1f"
           filter="url(#solarGlow)"
           initial={{ cx: 60 + sun * 680, cy: 142 - day * 96, opacity: 0.3 + day * 0.7 }}
           animate={{ cx: 60 + sun * 680, cy: 142 - day * 96, opacity: 0.3 + day * 0.7 }}
@@ -76,8 +72,8 @@ export default function Street({
         />
 
         {/* Shared neighborhood distribution bus */}
-        <path d="M40 278H760" stroke="#1e293b" strokeWidth="9" strokeLinecap="round" />
-        <path d="M40 278H760" stroke="#22d3ee" strokeWidth="2" strokeDasharray="8 10" opacity="0.6" />
+        <path d="M40 278H760" stroke="var(--line)" strokeWidth="9" strokeLinecap="round" />
+        <path d="M40 278H760" stroke="var(--cyan)" strokeWidth="2" strokeDasharray="8 10" opacity="0.6" />
 
         {items.map((z, i) => {
           const s = activeSummaries.find((x) => Number(x.zoneId ?? x.zone_id ?? x.id) === Number(z.id)) || {};
@@ -91,17 +87,17 @@ export default function Street({
           const gridStatus = z.gridStatus ?? z.grid_status ?? 'online';
           const isOffline = gridStatus === 'offline';
           const isDegraded = gridStatus === 'degraded';
-          const roofStroke = active ? '#fbbf24' : isOffline ? '#475569' : isDegraded ? '#f59e0b' : '#22d3ee';
+          const roofStroke = active ? 'var(--amber-text)' : isOffline ? 'var(--line)' : isDegraded ? 'var(--amber)' : 'var(--cyan)';
           const bodyStroke = active
-            ? '#fbbf24'
+            ? 'var(--amber-text)'
             : isOffline
-              ? 'rgba(100,116,139,0.45)'
+              ? 'color-mix(in srgb, var(--text) 45%, transparent)'
               : isDegraded
-                ? 'rgba(245,158,11,0.58)'
-                : 'rgba(148,163,184,0.22)';
-          const flowColor = isOffline ? '#475569' : isDegraded ? '#f59e0b' : net >= 0 ? '#10b981' : '#f43f5e';
-          const statusStroke = isOffline ? '#f43f5e' : isDegraded ? '#f59e0b' : '#10b981';
-          const statusColor = isOffline ? '#fda4af' : isDegraded ? '#fcd34d' : '#6ee7b7';
+                ? 'color-mix(in srgb, var(--amber) 58%, transparent)'
+                : 'color-mix(in srgb, var(--text) 22%, transparent)';
+          const flowColor = isOffline ? 'var(--line)' : isDegraded ? 'var(--amber)' : net >= 0 ? 'var(--emerald)' : 'var(--rose)';
+          const statusStroke = isOffline ? 'var(--rose)' : isDegraded ? 'var(--amber)' : 'var(--emerald)';
+          const statusColor = isOffline ? 'var(--rose-text)' : isDegraded ? 'var(--amber-text)' : 'var(--emerald-text)';
           const label = z.name ?? z.zoneName ?? `Zone #${z.id}`;
           const shortLabel = String(label).length > 22 ? `${String(label).slice(0, 21)}…` : label;
 
@@ -130,7 +126,7 @@ export default function Street({
                 width="68"
                 height="18"
                 rx="9"
-                fill="rgba(7,11,20,0.9)"
+                fill="var(--surface-inset)"
                 stroke={statusStroke}
                 strokeWidth="1"
               />
@@ -141,7 +137,7 @@ export default function Street({
                 fill={statusColor}
                 fontSize="8.5"
                 fontWeight="700"
-                fontFamily="IBM Plex Mono, monospace"
+                fontFamily="Archivo, sans-serif"
               >
                 {gridStatus.toUpperCase()}
               </text>
@@ -149,14 +145,14 @@ export default function Street({
               {/* Rooftop PV Array */}
               <path
                 d={`M${x} 178L${cx} 130L${x + 116} 178Z`}
-                fill={isOffline ? '#1e293b' : '#0f172a'}
+                fill={isOffline ? 'var(--line)' : 'var(--surface)'}
                 stroke={roofStroke}
                 strokeWidth={active ? 3 : 1.75}
                 strokeDasharray={isDegraded ? '5 3' : undefined}
               />
               <path
                 d={`M${x + 28} 154H${x + 88}M${cx} 130V178`}
-                stroke={isOffline ? '#334155' : isDegraded ? '#f59e0b' : '#38bdf8'}
+                stroke={isOffline ? 'var(--line)' : isDegraded ? 'var(--amber)' : 'var(--cyan)'}
                 strokeWidth="1.1"
                 opacity={isOffline ? 0.35 : 0.35 + day * 0.55}
               />
@@ -168,7 +164,7 @@ export default function Street({
                 width="94"
                 height="56"
                 rx="5"
-                fill={isOffline ? '#0f172a' : '#111a2e'}
+                fill={isOffline ? 'var(--surface)' : 'var(--surface)'}
                 stroke={bodyStroke}
                 strokeWidth={active ? 2.5 : 1.2}
               />
@@ -178,7 +174,7 @@ export default function Street({
                 width="28"
                 height="36"
                 rx="3"
-                animate={{ fill: isOffline ? '#1e293b' : day < 0.35 ? '#f59e0b' : '#1e293b' }}
+                animate={{ fill: isOffline ? 'var(--line)' : day < 0.35 ? 'var(--amber)' : 'var(--line)' }}
                 transition={{ duration: 0.3 }}
               />
               {participants > 0 && (
@@ -186,9 +182,9 @@ export default function Street({
                   x={cx}
                   y="192"
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill="var(--muted)"
                   fontSize="8.5"
-                  fontFamily="IBM Plex Mono, monospace"
+                  fontFamily="Archivo, sans-serif"
                 >
                   {participants} accts
                 </text>
@@ -228,9 +224,9 @@ export default function Street({
                 x={cx}
                 y="318"
                 textAnchor="middle"
-                fill={isOffline ? '#94a3b8' : flowColor}
+                fill={isOffline ? 'var(--muted)' : flowColor}
                 fontSize="10.5"
-                fontFamily="IBM Plex Mono, monospace"
+                fontFamily="Archivo, sans-serif"
               >
                 {isOffline
                   ? 'Feed disconnected'

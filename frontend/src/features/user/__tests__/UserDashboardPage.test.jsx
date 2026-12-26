@@ -16,7 +16,6 @@ vi.mock('../../../services/liveApi.js', async () => {
       createReading: vi.fn(),
       deleteReading: vi.fn(),
       simulatorStatus: vi.fn(),
-      simulatorGenerateSelf: vi.fn(),
     },
   };
 });
@@ -24,18 +23,9 @@ vi.mock('../../../services/liveApi.js', async () => {
 describe('UserDashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.simulatorStatus.mockResolvedValue({ running: false });
-    api.simulatorGenerateSelf.mockResolvedValue({
-      reading: {
-        id: 99,
-        participantId: 1,
-        recordedAt: '2026-12-26T10:00:00.000Z',
-        generatedKwh: 5.125,
-        consumedKwh: 1.4,
-        batteryStateOfChargePct: 68.5,
-        verificationStatus: 'unverified',
-      },
-      simulation: { solarHour: 12, weather: 'sunny', gridStatus: 'online', isSimulation: true },
+    api.simulatorStatus.mockResolvedValue({
+      running: true,
+      lastTickAt: '2026-12-26T10:00:00.000Z',
     });
     api.zoneSummary.mockResolvedValue({
       zones: [{ zoneId: 1, name: 'Riverside Cluster', generatedKwh: 100, consumedKwh: 60, gridStatus: 'online' }],
@@ -52,13 +42,17 @@ describe('UserDashboardPage', () => {
     });
   });
 
-  it('renders verified-only KPIs and marks solar simulator as simulation', async () => {
+  it('renders verified-only KPIs and subtle auto-syncing meter indicator without manual simulator buttons', async () => {
     renderWithSession(<UserDashboardPage />, { session: { actor: mockParticipants[0] } });
     expect(await screen.findByText('30.0 kWh')).toBeInTheDocument();
     expect(screen.getByText('10.0 kWh')).toBeInTheDocument();
     expect(screen.getByText('20.0 kWh')).toBeInTheDocument();
     expect(screen.getByText('13.5 kg')).toBeInTheDocument();
-    expect(screen.getByText('Simulation')).toBeInTheDocument();
+    expect(await screen.findByText('Smart Meter · Auto-Syncing')).toBeInTheDocument();
+
+    expect(screen.queryByText('Smart Meter Mode')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Auto-Generate 1 Reading/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Auto-Stream My Meter/i })).not.toBeInTheDocument();
   });
 
   it('shows submission loading state and surfaces API failure cleanly', async () => {
@@ -83,24 +77,5 @@ describe('UserDashboardPage', () => {
     expect(genInput).toBeDisabled();
     expect(genInput).toHaveValue(0);
     await waitFor(() => expect(api.readings).toHaveBeenCalled());
-  });
-
-  it('auto-generates a smart-meter reading using solar hour and weather and displays pending verification badge', async () => {
-    api.simulatorStatus.mockResolvedValue({ running: true });
-    renderWithSession(<UserDashboardPage />, { session: { actor: mockParticipants[0] } });
-    expect(await screen.findByText('Grid Telemetry Live')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/Smart meter weather/i), { target: { value: 'overcast' } });
-    fireEvent.change(screen.getByLabelText(/Simulate solar time of day/i), { target: { value: '14' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Auto-Generate 1 Reading' }));
-
-    await waitFor(() =>
-      expect(api.simulatorGenerateSelf).toHaveBeenCalledWith(
-        { weather: 'overcast', solarHour: 14 },
-        1,
-      ),
-    );
-    expect(await screen.findByRole('status')).toHaveTextContent('Pending Operator Verification');
-    expect(screen.getByRole('status')).toHaveTextContent('+5.125 kWh');
   });
 });

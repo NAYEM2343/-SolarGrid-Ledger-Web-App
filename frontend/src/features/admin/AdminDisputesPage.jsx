@@ -103,7 +103,7 @@ export default function AdminDisputesPage() {
         />
       </header>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="section-head">
           <h2 className="btn-with-icon"><ScaleIcon size={17} /> <span>Dispute Queue</span></h2>
           <div className="filter-row">
@@ -155,10 +155,10 @@ export default function AdminDisputesPage() {
                         {d.sellerName ?? '—'} → {d.buyerName ?? '—'}
                         {d.zoneName && <div className="field-hint">{d.zoneName}</div>}
                       </td>
-                      <td className="mono num amber">
+                      <td className="mono num amber nowrap">
                         {d.totalCredits != null ? credits(d.totalCredits) : '—'}
                         {d.quantityKwh != null && (
-                          <div className="field-hint">{num(d.quantityKwh).toFixed(3)} kWh</div>
+                          <div className="field-hint nowrap">{num(d.quantityKwh).toFixed(3)} kWh</div>
                         )}
                       </td>
                       <td>
@@ -173,7 +173,7 @@ export default function AdminDisputesPage() {
                           <div className="field-hint mono">Rev #{d.reversalLedgerId}</div>
                         )}
                       </td>
-                      <td className="mono">{formatUtcDateTime(d.createdAt)}</td>
+                      <td className="mono nowrap">{formatUtcDateTime(d.createdAt)}</td>
                       <td className="actions-cell">
                         {isOpen ? (
                           <>

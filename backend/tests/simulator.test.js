@@ -1,11 +1,14 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config/env.js';
 import { createMockEnergyRepository } from '../src/repositories/mock/mockEnergyRepository.js';
+import { createReadingsService } from '../src/modules/readings/readings.service.js';
 import { DEMO_IDENTITY_HEADER } from '../src/shared/constants.js';
+import { createSimulatorService } from '../src/simulator/simulator.service.js';
 import { generateReadingSample } from '../src/simulator/telemetryModel.js';
 
-const silentLogger = { error() {} };
+const silentLogger = { error() {}, log() {} };
 
 function makeSimFixture() {
   return {
@@ -38,6 +41,7 @@ function makeSimFixture() {
 
 const FIXED_NOW = new Date('2026-12-26T10:00:00.000Z');
 const appsToClose = [];
+const servicesToClose = [];
 
 function createTestApp({ clock = () => FIXED_NOW } = {}) {
   const repository = createMockEnergyRepository({ seed: makeSimFixture() });
@@ -53,8 +57,10 @@ function createTestApp({ clock = () => FIXED_NOW } = {}) {
 
 afterEach(() => {
   while (appsToClose.length > 0) {
-    const app = appsToClose.pop();
-    app.locals.simulatorService?.shutdown();
+    appsToClose.pop().locals.simulatorService?.shutdown();
+  }
+  while (servicesToClose.length > 0) {
+    servicesToClose.pop().shutdown();
   }
 });
 
@@ -130,143 +136,121 @@ describe('telemetryModel.generateReadingSample', () => {
   });
 });
 
-describe('/api/simulator routes & DBMS integrity rules', () => {
-  it('starts paused on boot (never auto-runs in test mode) and enforces authentication', async () => {
+describe('Automatic background telemetry & read-only /api/simulator/status', () => {
+  it('defaults AUTO_TELEMETRY_ENABLED safely based on NODE_ENV and clamps interval', () => {
+    const testCfg = loadConfig({ NODE_ENV: 'test', DATA_SOURCE: 'mock', AUTO_TELEMETRY_ENABLED: 'true' });
+    expect(testCfg.autoTelemetry.enabled).toBe(false);
+
+    const devCfg = loadConfig({ NODE_ENV: 'development', DATA_SOURCE: 'mock', AUTO_TELEMETRY_INTERVAL_SEC: '2' });
+    expect(devCfg.autoTelemetry.enabled).toBe(true);
+    expect(devCfg.autoTelemetry.intervalSec).toBe(10);
+    expect(devCfg.autoTelemetry.maxTicks).toBe(120);
+  });
+
+  it('exposes only read-only GET /api/simulator/status (manual HTTP triggers removed)', async () => {
     const { app } = createTestApp();
-    const unauth = await request(app).get('/api/simulator/status');
-    expect(unauth.status).toBe(401);
+
+    expect((await request(app).get('/api/simulator/status')).status).toBe(401);
 
     const status = await request(app)
       .get('/api/simulator/status')
       .set(DEMO_IDENTITY_HEADER, '10');
     expect(status.status).toBe(200);
     expect(status.body.success).toBe(true);
-    expect(status.body.data.running).toBe(false);
-    expect(status.body.data.ticksCompleted).toBe(0);
-  });
+    expect(status.body.data).toMatchObject({
+      running: false,
+      ticksCompleted: 0,
+      totalReadingsGenerated: 0,
+      currentSolarHour: 12,
+      weather: 'sunny',
+    });
 
-  it('enforces role guards and blocks suspended accounts', async () => {
-    const { app } = createTestApp();
-
-    // Operator cannot generate a meter reading for themselves.
-    const opSelf = await request(app)
-      .post('/api/simulator/generate-self')
-      .set(DEMO_IDENTITY_HEADER, '10')
-      .send({ weather: 'sunny', solarHour: 12 });
-    expect(opSelf.status).toBe(403);
-    expect(opSelf.body.error.code).toBe('OPERATOR_NO_METER');
-
-    // Residents cannot start/stop/tick the grid simulator.
-    for (const path of ['/api/simulator/start', '/api/simulator/stop', '/api/simulator/tick']) {
-      const res = await request(app)
-        .post(path)
-        .set(DEMO_IDENTITY_HEADER, '1')
-        .send({});
-      expect(res.status).toBe(403);
+    for (const path of ['/api/simulator/start', '/api/simulator/stop', '/api/simulator/tick', '/api/simulator/generate-self']) {
+      const res = await request(app).post(path).set(DEMO_IDENTITY_HEADER, '10').send({});
+      expect(res.status).toBe(404);
     }
-
-    // Suspended participant is blocked centrally with ACCOUNT_INACTIVE.
-    const suspended = await request(app)
-      .post('/api/simulator/generate-self')
-      .set(DEMO_IDENTITY_HEADER, '5')
-      .send({ weather: 'sunny', solarHour: 12 });
-    expect(suspended.status).toBe(403);
-    expect(suspended.body.error.code).toBe('ACCOUNT_INACTIVE');
   });
 
-  it('runs a grid tick skipping operators & suspended accounts, storing all rows unverified', async () => {
+  it('never starts background timers when nodeEnv is test', () => {
     const { app } = createTestApp();
+    const res = app.locals.simulatorService.startAutomaticFeed({ enabled: true, intervalSec: 10, maxTicks: 5 });
+    expect(res.data.running).toBe(false);
+  });
 
-    const beforeCap = await request(app).get('/api/participants/1/listing-capacity');
-    expect(beforeCap.body.data.verifiedSurplusKwh).toBe(15);
+  it('runs automatic boot tick in non-test mode, saves unverified rows, and shuts down cleanly', async () => {
+    const repository = createMockEnergyRepository({ seed: makeSimFixture() });
+    const readingsService = createReadingsService(repository);
+    const service = createSimulatorService({
+      repository,
+      readingsService,
+      nodeEnv: 'development',
+      clock: () => FIXED_NOW,
+      logger: silentLogger,
+      random: () => 0.5,
+    });
+    servicesToClose.push(service);
 
-    const tick = await request(app)
-      .post('/api/simulator/tick')
-      .set(DEMO_IDENTITY_HEADER, '10')
-      .send({ weather: 'sunny', solarHour: 12 });
+    const started = service.startAutomaticFeed({
+      enabled: true,
+      intervalSec: 60,
+      maxTicks: 10,
+      initialDelayMs: 15,
+    });
+    expect(started.data.running).toBe(true);
 
-    expect(tick.status).toBe(201);
-    expect(tick.body.success).toBe(true);
-    // Eligible active residents: ids 1, 2, 3, 4 (excludes suspended #5 and operator #10).
-    expect(tick.body.data.createdCount).toBe(4);
-    expect(tick.body.data.skippedCount).toBe(0);
-    expect(tick.body.data.nextSolarHour).toBe(13);
+    // Wait for initial delayed auto-tick to persist readings.
+    await new Promise((resolve) => setTimeout(resolve, 120));
 
-    const byParticipant = new Map(tick.body.data.readings.map((r) => [r.participantId, r]));
-    expect(byParticipant.has(5)).toBe(false);
-    expect(byParticipant.has(10)).toBe(false);
+    const st = service.getStatus().data;
+    expect(st.ticksCompleted).toBe(1);
+    expect(st.totalReadingsGenerated).toBe(4); // active residents #1..#4 (excludes suspended #5 & operator #10)
+    expect(st.currentSolarHour).toBe(13);
 
-    // Every auto-generated reading MUST enter unverified.
-    for (const r of tick.body.data.readings) {
+    const stored = await repository.findReadings({ status: 'unverified', page: 1, limit: 20 });
+    expect(stored.total).toBe(4);
+    for (const r of stored.items) {
       expect(r.verificationStatus).toBe('unverified');
       expect(r.verifiedBy).toBeNull();
       expect(r.verifiedAt).toBeNull();
       expect(Date.parse(r.recordedAt)).toBeLessThanOrEqual(FIXED_NOW.getTime());
     }
 
-    // Offline zone prosumer generates 0, consumer generates 0 with null battery.
+    const byParticipant = new Map(stored.items.map((r) => [r.participantId, r]));
+    expect(byParticipant.has(5)).toBe(false);
+    expect(byParticipant.has(10)).toBe(false);
     expect(byParticipant.get(3).generatedKwh).toBe(0);
     expect(byParticipant.get(4).generatedKwh).toBe(0);
     expect(byParticipant.get(4).batteryStateOfChargePct).toBeNull();
 
-    // Unverified reading MUST NOT increase sellable listing capacity yet.
-    const capWhileUnverified = await request(app).get('/api/participants/1/listing-capacity');
-    expect(capWhileUnverified.body.data.verifiedSurplusKwh).toBe(15);
+    service.shutdown();
+    expect(service.getStatus().data.running).toBe(false);
+    expect(service.getStatus().data.stoppedReason).toBe('server_shutdown');
+  });
 
-    // Once verified by operator, capacity updates cleanly.
-    const generatedId = byParticipant.get(1).id;
-    const expectedDelta = byParticipant.get(1).netKwh;
-    const verifyRes = await request(app)
-      .patch(`/api/readings/${generatedId}/verify`)
-      .set(DEMO_IDENTITY_HEADER, '10');
-    expect(verifyRes.status).toBe(200);
+  it('persists collision-safe unique <= now timestamps and preserves listing capacity until verified', async () => {
+    const { app } = createTestApp();
+    const sim = app.locals.simulatorService;
 
+    const beforeCap = await request(app).get('/api/participants/1/listing-capacity');
+    expect(beforeCap.body.data.verifiedSurplusKwh).toBe(15);
+
+    const t1 = await sim.runGridTick({ weather: 'sunny', solarHour: 12 });
+    const t2 = await sim.runGridTick({ weather: 'overcast', solarHour: 13 });
+    expect(t1.data.createdCount).toBe(4);
+    expect(t2.data.createdCount).toBe(4);
+
+    const p1r1 = t1.data.readings.find((r) => r.participantId === 1);
+    const p1r2 = t2.data.readings.find((r) => r.participantId === 1);
+    expect(p1r1.recordedAt).not.toBe(p1r2.recordedAt);
+    expect(Date.parse(p1r1.recordedAt)).toBeLessThanOrEqual(FIXED_NOW.getTime());
+    expect(Date.parse(p1r2.recordedAt)).toBeLessThanOrEqual(FIXED_NOW.getTime());
+
+    // Capacity stays 15 while unverified.
+    expect((await request(app).get('/api/participants/1/listing-capacity')).body.data.verifiedSurplusKwh).toBe(15);
+
+    // Operator verification unlocks the surplus.
+    await request(app).patch(`/api/readings/${p1r1.id}/verify`).set(DEMO_IDENTITY_HEADER, '10');
     const afterCap = await request(app).get('/api/participants/1/listing-capacity');
-    expect(afterCap.body.data.verifiedSurplusKwh).toBeCloseTo(15 + expectedDelta, 3);
-  });
-
-  it('generates unique <= now timestamps across back-to-back calls under a frozen clock', async () => {
-    const { app } = createTestApp();
-    const first = await request(app)
-      .post('/api/simulator/generate-self')
-      .set(DEMO_IDENTITY_HEADER, '1')
-      .send({ weather: 'partly_cloudy', solarHour: 11 });
-    const second = await request(app)
-      .post('/api/simulator/generate-self')
-      .set(DEMO_IDENTITY_HEADER, '1')
-      .send({ weather: 'overcast', solarHour: 12 });
-
-    expect(first.status).toBe(201);
-    expect(second.status).toBe(201);
-    expect(first.body.data.reading.recordedAt).not.toBe(second.body.data.reading.recordedAt);
-    expect(Date.parse(first.body.data.reading.recordedAt)).toBeLessThanOrEqual(FIXED_NOW.getTime());
-    expect(Date.parse(second.body.data.reading.recordedAt)).toBeLessThanOrEqual(FIXED_NOW.getTime());
-  });
-
-  it('validates simulator config and cleanly starts/stops intervals', async () => {
-    const { app } = createTestApp();
-    const bad = await request(app)
-      .post('/api/simulator/start')
-      .set(DEMO_IDENTITY_HEADER, '10')
-      .send({ intervalSec: 1, weather: 'stormy', solarHour: 99 });
-    expect(bad.status).toBe(400);
-    expect(bad.body.error.code).toBe('VALIDATION_ERROR');
-
-    const started = await request(app)
-      .post('/api/simulator/start')
-      .set(DEMO_IDENTITY_HEADER, '10')
-      .send({ intervalSec: 30, weather: 'overcast', solarHour: 15, autoAdvanceHour: true, runImmediately: true });
-    expect(started.status).toBe(200);
-    expect(started.body.data.running).toBe(true);
-    expect(started.body.data.ticksCompleted).toBe(1);
-    expect(started.body.data.totalReadingsGenerated).toBe(4);
-    expect(started.body.data.solarHour).toBe(16);
-
-    const stopped = await request(app)
-      .post('/api/simulator/stop')
-      .set(DEMO_IDENTITY_HEADER, '10');
-    expect(stopped.status).toBe(200);
-    expect(stopped.body.data.running).toBe(false);
-    expect(stopped.body.data.stoppedReason).toBe('operator_stopped');
+    expect(afterCap.body.data.verifiedSurplusKwh).toBeCloseTo(15 + p1r1.netKwh, 3);
   });
 });

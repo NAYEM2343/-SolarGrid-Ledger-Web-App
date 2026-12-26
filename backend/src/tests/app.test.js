@@ -150,6 +150,11 @@ describe('config', () => {
         poolSize: 10,
       },
       reportingAliasSalt: 'change-me-demo-salt',
+      autoTelemetry: {
+        enabled: true,
+        intervalSec: 30,
+        maxTicks: 120,
+      },
     });
   });
 

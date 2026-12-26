@@ -122,7 +122,7 @@ export default function Analytics() {
         />
       </header>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="filter-grid">
           <label>
             From (UTC)
@@ -154,14 +154,14 @@ export default function Analytics() {
 
       {activity && (
         <section className="bento-kpis" aria-label="Analytics totals">
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
             <span className="kpi-label">Verified Generation</span>
             <div className="kpi-val amber">
               <CountUp value={num(energyData?.totals?.generatedKwh)} decimals={1} suffix=" kWh" />
             </div>
             <span className="kpi-sub">{num(energyData?.totals?.readingCount)} verified readings</span>
           </SpotlightCard>
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.12)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 12%, transparent)">
             <span className="kpi-label">Completed Traded Volume</span>
             <div className="kpi-val emerald">
               <CountUp value={num(tradesData?.totals?.tradedKwh)} decimals={1} suffix=" kWh" />
@@ -172,14 +172,14 @@ export default function Analytics() {
                 : 'No completed trades'}
             </span>
           </SpotlightCard>
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.12)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--amber) 12%, transparent)">
             <span className="kpi-label">Listings Created</span>
             <div className="kpi-val cyan">
               <CountUp value={activity.listingsCreated} decimals={0} />
             </div>
             <span className="kpi-sub">{activity.completedTrades} completed trade{activity.completedTrades === 1 ? '' : 's'}</span>
           </SpotlightCard>
-          <SpotlightCard className="kpi-card" spotlightColor="rgba(244, 63, 94, 0.12)">
+          <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--rose) 12%, transparent)">
             <span className="kpi-label">Reversed Trades</span>
             <div className="kpi-val">
               <CountUp value={activity.reversedTrades} decimals={0} />
@@ -190,7 +190,7 @@ export default function Analytics() {
       )}
 
       <section className="charts-grid" aria-label="Time-series analytics charts">
-        <SpotlightCard className="section-card" spotlightColor="rgba(245, 158, 11, 0.1)">
+        <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--amber) 10%, transparent)">
           <div className="section-head">
             <div>
               <h2>Energy Generation vs Consumption</h2>
@@ -204,7 +204,7 @@ export default function Analytics() {
           )}
         </SpotlightCard>
 
-        <SpotlightCard className="section-card" spotlightColor="rgba(16, 185, 129, 0.1)">
+        <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--emerald) 10%, transparent)">
           <div className="section-head">
             <div>
               <h2>Trading Volume Over Time</h2>
@@ -219,7 +219,7 @@ export default function Analytics() {
         </SpotlightCard>
       </section>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="section-head">
           <div>
             <h2>Completed vs Reversed Trades</h2>
@@ -229,9 +229,9 @@ export default function Analytics() {
         {activity ? (
           <div className="meter-stack">
             {[
-              ['Completed P2P Trades', activity.completedTrades, '#10b981'],
-              ['Reversed P2P Trades', activity.reversedTrades, '#f43f5e'],
-              ['Disputed Trades', activity.disputedTrades, '#f59e0b'],
+              ['Completed P2P Trades', activity.completedTrades, 'var(--emerald)'],
+              ['Reversed P2P Trades', activity.reversedTrades, 'var(--rose)'],
+              ['Disputed Trades', activity.disputedTrades, 'var(--amber)'],
             ].map(([label, val, color]) => (
               <div className="meter-row" key={label}>
                 <div className="meter-head">
@@ -255,7 +255,7 @@ export default function Analytics() {
         )}
       </SpotlightCard>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="section-head">
           <div>
             <h2>Zone Energy &amp; Trading Comparison</h2>
@@ -303,7 +303,7 @@ export default function Analytics() {
         </div>
       </SpotlightCard>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="section-head">
           <div>
             <h2>Participant Contribution Ranking</h2>

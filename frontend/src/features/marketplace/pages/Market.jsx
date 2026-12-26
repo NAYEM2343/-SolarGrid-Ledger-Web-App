@@ -464,7 +464,7 @@ export default function Market() {
                   as="li"
                   layout
                   className={`solar-cell ${isOpen ? '' : 'is-inactive'}`}
-                  spotlightColor={isOpen ? 'rgba(245, 158, 11, 0.14)' : 'rgba(148, 163, 184, 0.08)'}
+                  spotlightColor={isOpen ? 'color-mix(in srgb, var(--amber) 14%, transparent)' : 'color-mix(in srgb, var(--text) 8%, transparent)'}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96 }}
@@ -632,7 +632,7 @@ export default function Market() {
           </form>
         </SpotlightCard>
       ) : actor?.role === 'consumer' ? (
-        <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+        <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
           <div className="section-head">
             <h2>Consumer Account</h2>
             <span className="badge info">Buyer Only</span>

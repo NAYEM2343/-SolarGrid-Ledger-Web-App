@@ -109,13 +109,12 @@ describe('10 counted domain tables (mock mode + login intact)', () => {
     expect(afterLogs.body.data.length).toBe(beforeLogs.body.data.length + 1);
     expect(afterLogs.body.data[0].eventType).toBe('METER_FAULT');
 
-    const simSelf = await request(app)
-      .post('/api/simulator/generate-self')
-      .set(DEMO_IDENTITY_HEADER, '1')
-      .send({ weather: 'sunny', solarHour: 12 });
-    expect(simSelf.status).toBe(201);
-    expect(simSelf.body.data.reading.generatedKwh).toBe(0);
-    expect(simSelf.body.data.simulation.meterStatus).toBe('faulty');
+    const simSelf = await app.locals.simulatorService.generateForParticipant(
+      { id: 1, role: 'prosumer', isActive: true },
+      { weather: 'sunny', solarHour: 12 },
+    );
+    expect(simSelf.data.reading.generatedKwh).toBe(0);
+    expect(simSelf.data.telemetry.meterStatus).toBe('faulty');
   });
 
   it('enforces tariff_plans price bands on listing create and edit', async () => {

@@ -1,13 +1,13 @@
 import { AppError, ConflictError, ValidationError } from '../shared/errors.js';
 import { generateReadingSample, WEATHER_OPTIONS } from './telemetryModel.js';
 
-export const MIN_INTERVAL_SEC = 5;
+export const MIN_INTERVAL_SEC = 10;
 export const MAX_INTERVAL_SEC = 300;
-export const DEFAULT_INTERVAL_SEC = 15;
+export const DEFAULT_INTERVAL_SEC = 30;
 export const DEFAULT_SOLAR_HOUR = 12;
-export const DEFAULT_MAX_TICKS = 60;
-export const MAX_ALLOWED_TICKS = 200;
-const RECENT_EVENTS_LIMIT = 10;
+export const DEFAULT_MAX_TICKS = 120;
+export const MAX_ALLOWED_TICKS = 1000;
+const DEFAULT_BOOT_DELAY_MS = 1500;
 const MAX_COLLISION_RETRIES = 5;
 
 function parseWeather(value, fallback, errors) {
@@ -31,15 +31,6 @@ function parseIntInRange(value, field, min, max, fallback, errors) {
   return value;
 }
 
-function parseBoolean(value, field, fallback, errors) {
-  if (value === undefined) return fallback;
-  if (typeof value !== 'boolean') {
-    errors.push({ field, message: 'Must be a boolean.' });
-    return fallback;
-  }
-  return value;
-}
-
 function ensurePlainObject(body, allowedFields) {
   if (body === undefined) return {};
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
@@ -58,23 +49,33 @@ function ensurePlainObject(body, allowedFields) {
   return body;
 }
 
+function pickNaturalWeather(random) {
+  const r = random();
+  if (r < 0.7) return 'sunny';
+  if (r < 0.9) return 'partly_cloudy';
+  return 'overcast';
+}
+
 /**
- * In-memory controller for hardware-free virtual smart-meter telemetry.
+ * Automatic background smart-meter telemetry engine.
  * Persists strictly through `readingsService.createReading`, guaranteeing:
  * - Every generated reading enters as `unverified` (`verified_by = null`, `verified_at = null`).
- * - Consumers always record `0.000 kWh` generation.
+ * - Consumers always record `0.000 kWh` generation with `batteryStateOfChargePct = null`.
  * - Operators and suspended accounts never receive meter readings.
+ * - Honors zone `gridStatus` and `smart_meters.meterStatus` (`maintenance`/`faulty` -> `0.000 kWh`).
  * - Works identically in `DATA_SOURCE=mock` and `DATA_SOURCE=mysql`.
- * - Never auto-starts on boot or during `NODE_ENV=test`.
+ * - NEVER auto-starts timers when `nodeEnv === 'test'`.
  */
 export function createSimulatorService({
   repository,
   readingsService,
   operationsRepository = null,
+  nodeEnv = 'development',
   clock = () => new Date(),
   logger = console,
   random = Math.random,
 }) {
+  let bootTimer = null;
   let timer = null;
   let tickInFlight = false;
 
@@ -83,13 +84,11 @@ export function createSimulatorService({
     intervalSec: DEFAULT_INTERVAL_SEC,
     weather: 'sunny',
     solarHour: DEFAULT_SOLAR_HOUR,
-    autoAdvanceHour: true,
     maxTicks: DEFAULT_MAX_TICKS,
     ticksCompleted: 0,
     totalReadingsGenerated: 0,
     lastTickAt: null,
     stoppedReason: null,
-    recentEvents: [],
   };
 
   // Tracks last generated reading timestamp (ms) and battery SoC per participant.
@@ -103,15 +102,15 @@ export function createSimulatorService({
     };
   }
 
-  function clearTimer() {
+  function clearTimers() {
+    if (bootTimer !== null) {
+      clearTimeout(bootTimer);
+      bootTimer = null;
+    }
     if (timer !== null) {
       clearInterval(timer);
       timer = null;
     }
-  }
-
-  function pushRecentEvent(summary) {
-    state.recentEvents = [summary, ...state.recentEvents].slice(0, RECENT_EVENTS_LIMIT);
   }
 
   function snapshot() {
@@ -119,15 +118,13 @@ export function createSimulatorService({
       running: state.running,
       intervalSec: state.intervalSec,
       weather: state.weather,
+      currentSolarHour: state.solarHour,
       solarHour: state.solarHour,
-      autoAdvanceHour: state.autoAdvanceHour,
       maxTicks: state.maxTicks,
       ticksCompleted: state.ticksCompleted,
       totalReadingsGenerated: state.totalReadingsGenerated,
       lastTickAt: state.lastTickAt,
       stoppedReason: state.stoppedReason,
-      recentEvents: state.recentEvents.map((e) => ({ ...e })),
-      isSimulation: true,
     };
   }
 
@@ -203,8 +200,8 @@ export function createSimulatorService({
     return null;
   }
 
-  function stopInternal(reason = 'operator_stopped') {
-    clearTimer();
+  function stopInternal(reason = 'stopped') {
+    clearTimers();
     const wasRunning = state.running;
     state.running = false;
     if (wasRunning) {
@@ -212,10 +209,14 @@ export function createSimulatorService({
     }
   }
 
-  async function runGridTick(rawOptions = {}, { fromTimer = false } = {}) {
+  async function runGridTick(rawOptions = {}, { varyWeather = false } = {}) {
     const body = ensurePlainObject(rawOptions, ['weather', 'solarHour']);
     const errors = [];
-    const weather = parseWeather(body.weather, state.weather, errors);
+    const weather = parseWeather(
+      body.weather,
+      varyWeather ? pickNaturalWeather(random) : state.weather,
+      errors,
+    );
     const solarHour = parseIntInRange(body.solarHour, 'solarHour', 0, 23, state.solarHour, errors);
     if (errors.length > 0) throw new ValidationError(errors);
 
@@ -230,7 +231,7 @@ export function createSimulatorService({
           readings: [],
           busy: true,
         },
-        meta: { isSimulation: true, ...sourceMeta() },
+        meta: sourceMeta(),
       };
     }
 
@@ -252,7 +253,6 @@ export function createSimulatorService({
 
       const createdReadings = [];
       let skippedCount = 0;
-      let degradedMetersCount = 0;
       const meterByParticipant = new Map();
       if (operationsRepository) {
         const meters = await operationsRepository.listMeters();
@@ -262,9 +262,6 @@ export function createSimulatorService({
       for (const participant of eligible) {
         const zone = zoneById.get(Number(participant.zoneId));
         const meter = meterByParticipant.get(Number(participant.id)) ?? null;
-        if (meter && (meter.meterStatus === 'maintenance' || meter.meterStatus === 'faulty')) {
-          degradedMetersCount += 1;
-        }
         const previousBatterySoc = await resolvePreviousBatterySoc(participant);
         const sample = generateReadingSample({
           participant,
@@ -286,7 +283,7 @@ export function createSimulatorService({
         } catch (err) {
           skippedCount += 1;
           logger?.error?.(
-            `[simulator] skipped participant #${participant.id}: ${err?.message ?? err}`,
+            `[telemetry] skipped participant #${participant.id}: ${err?.message ?? err}`,
           );
         }
       }
@@ -294,24 +291,8 @@ export function createSimulatorService({
       state.ticksCompleted += 1;
       state.totalReadingsGenerated += createdReadings.length;
       state.lastTickAt = tickAt;
-
-      // Sync configured weather/hour with explicit tick overrides; auto-advance if enabled.
       state.weather = weather;
-      if (state.autoAdvanceHour) {
-        state.solarHour = (solarHour + 1) % 24;
-      } else {
-        state.solarHour = solarHour;
-      }
-
-      pushRecentEvent({
-        tickAt,
-        solarHour,
-        weather,
-        createdCount: createdReadings.length,
-        skippedCount,
-        degradedMetersCount,
-        source: fromTimer ? 'auto' : 'manual',
-      });
+      state.solarHour = (solarHour + 1) % 24;
 
       if (state.running && state.ticksCompleted >= state.maxTicks) {
         stopInternal('max_ticks_reached');
@@ -324,14 +305,13 @@ export function createSimulatorService({
           weather,
           createdCount: createdReadings.length,
           skippedCount,
-          degradedMetersCount,
           readings: createdReadings,
           nextSolarHour: state.solarHour,
           running: state.running,
           ticksCompleted: state.ticksCompleted,
           totalReadingsGenerated: state.totalReadingsGenerated,
         },
-        meta: { isSimulation: true, ...sourceMeta() },
+        meta: sourceMeta(),
       };
     } finally {
       tickInFlight = false;
@@ -342,12 +322,12 @@ export function createSimulatorService({
     getStatus() {
       return {
         data: snapshot(),
-        meta: { isSimulation: true, ...sourceMeta() },
+        meta: sourceMeta(),
       };
     },
 
     runGridTick(options = {}) {
-      return runGridTick(options, { fromTimer: false });
+      return runGridTick(options, { varyWeather: false });
     },
 
     async generateForParticipant(actor, rawOptions = {}) {
@@ -403,102 +383,78 @@ export function createSimulatorService({
 
       const saved = await persistUniqueReading({ participant, sample });
       if (!saved) {
-        throw new ConflictError(
-          'Could not allocate a unique UTC timestamp for this simulated reading. Please retry.',
-        );
+        throw new ConflictError('Could not allocate a unique UTC timestamp for this reading. Please retry.');
       }
 
       return {
         data: {
           reading: saved,
-          simulation: {
+          telemetry: {
             solarHour: sample.solarHour,
             weather: sample.weather,
             gridStatus: sample.gridStatus,
             meterStatus: sample.meterStatus,
-            isSimulation: true,
           },
         },
-        meta: { unit: 'kWh', isSimulation: true, ...sourceMeta() },
+        meta: { unit: 'kWh', ...sourceMeta() },
       };
     },
 
-    async start(rawConfig = {}) {
-      const body = ensurePlainObject(rawConfig, [
-        'intervalSec',
-        'weather',
-        'solarHour',
-        'autoAdvanceHour',
-        'maxTicks',
-        'runImmediately',
-      ]);
+    /**
+     * Starts automatic background smart-meter telemetry when the HTTP server boots.
+     * Strictly disabled when `nodeEnv === 'test'` or `enabled === false`.
+     */
+    startAutomaticFeed({
+      enabled = nodeEnv !== 'test',
+      intervalSec = DEFAULT_INTERVAL_SEC,
+      maxTicks = DEFAULT_MAX_TICKS,
+      initialDelayMs = DEFAULT_BOOT_DELAY_MS,
+    } = {}) {
+      if (nodeEnv === 'test' || !enabled) {
+        return { data: snapshot(), meta: sourceMeta() };
+      }
 
-      const errors = [];
-      const intervalSec = parseIntInRange(
-        body.intervalSec,
-        'intervalSec',
-        MIN_INTERVAL_SEC,
+      clearTimers();
+
+      const clampedInterval = Math.min(
         MAX_INTERVAL_SEC,
-        state.intervalSec,
-        errors,
+        Math.max(MIN_INTERVAL_SEC, Number.parseInt(intervalSec, 10) || DEFAULT_INTERVAL_SEC),
       );
-      const weather = parseWeather(body.weather, state.weather, errors);
-      const solarHour = parseIntInRange(body.solarHour, 'solarHour', 0, 23, state.solarHour, errors);
-      const autoAdvanceHour = parseBoolean(
-        body.autoAdvanceHour,
-        'autoAdvanceHour',
-        state.autoAdvanceHour,
-        errors,
-      );
-      const maxTicks = parseIntInRange(
-        body.maxTicks,
-        'maxTicks',
-        1,
+      const clampedMaxTicks = Math.min(
         MAX_ALLOWED_TICKS,
-        state.maxTicks,
-        errors,
+        Math.max(1, Number.parseInt(maxTicks, 10) || DEFAULT_MAX_TICKS),
       );
-      const runImmediately = parseBoolean(body.runImmediately, 'runImmediately', false, errors);
-      if (errors.length > 0) throw new ValidationError(errors);
 
-      clearTimer();
-
-      state.intervalSec = intervalSec;
-      state.weather = weather;
-      state.solarHour = solarHour;
-      state.autoAdvanceHour = autoAdvanceHour;
-      state.maxTicks = maxTicks;
-      state.ticksCompleted = 0;
-      state.totalReadingsGenerated = 0;
+      state.intervalSec = clampedInterval;
+      state.maxTicks = clampedMaxTicks;
       state.stoppedReason = null;
       state.running = true;
 
-      if (runImmediately) {
-        await runGridTick({}, { fromTimer: true });
-      }
-
-      if (state.running) {
-        timer = setInterval(() => {
-          void runGridTick({}, { fromTimer: true }).catch((err) => {
-            logger?.error?.(`[simulator] tick error: ${err?.message ?? err}`);
-          });
-        }, state.intervalSec * 1000);
-        // Do not keep Node/test runners alive solely because of a background simulation interval.
-        timer.unref?.();
-      }
-
-      return {
-        data: snapshot(),
-        meta: { isSimulation: true, ...sourceMeta() },
+      const executeAutoTick = async () => {
+        if (!state.running) return;
+        try {
+          await runGridTick({}, { varyWeather: true });
+        } catch (err) {
+          logger?.error?.(`[telemetry] automatic tick failed: ${err?.message ?? err}`);
+        }
       };
-    },
 
-    stop() {
-      stopInternal('operator_stopped');
-      return {
-        data: snapshot(),
-        meta: { isSimulation: true, ...sourceMeta() },
-      };
+      bootTimer = setTimeout(() => {
+        bootTimer = null;
+        void executeAutoTick();
+      }, Math.max(0, initialDelayMs));
+      bootTimer.unref?.();
+
+      timer = setInterval(() => {
+        void executeAutoTick();
+      }, clampedInterval * 1000);
+      timer.unref?.();
+
+      logger?.log?.(
+        `[telemetry] Automatic smart-meter feed started (every ${clampedInterval}s, max ${clampedMaxTicks} ticks)`,
+      );
+
+      return { data: snapshot(), meta: sourceMeta() };
     },
 
     shutdown() {

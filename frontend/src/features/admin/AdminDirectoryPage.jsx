@@ -94,7 +94,7 @@ export default function AdminDirectoryPage() {
       {err && <p className="msg-err" role="alert">{err}</p>}
       {note && <p className="msg-ok" role="status">{note}</p>}
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="section-head">
           <h2>Microgrid Zones</h2>
           <span className="badge info">{zones.length} Zones</span>
@@ -148,7 +148,7 @@ export default function AdminDirectoryPage() {
         </div>
       </SpotlightCard>
 
-      <SpotlightCard className="section-card" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="section-head">
           <h2>Participants Directory</h2>
           <span className="badge ok">

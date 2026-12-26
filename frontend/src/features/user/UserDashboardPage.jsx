@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   fetchAllParticipantReadings,
   formatUtcDateTime,
@@ -11,12 +11,8 @@ import { useSession } from '../../services/session.jsx';
 import {
   ActivityIcon,
   BatteryIcon,
-  CloudSunIcon,
   CpuIcon,
   LeafIcon,
-  PlayIcon,
-  RadioIcon,
-  SquareIcon,
   SunIcon,
   TrashIcon,
   TrendingUpIcon,
@@ -30,12 +26,6 @@ import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
 import Street from '../../components/data-display/Street.jsx';
 
 const PAGE_SIZE = 10;
-const MAX_SELF_AUTO_TICKS = 15;
-const WEATHER_LABELS = {
-  sunny: 'Sunny',
-  partly_cloudy: 'Partly Cloudy',
-  overcast: 'Overcast',
-};
 
 function toUtcIso(localValue) {
   const raw = String(localValue || '').trim();
@@ -68,24 +58,9 @@ export default function UserDashboardPage() {
   const [useInput, setUseInput] = useState('');
   const [socInput, setSocInput] = useState('');
 
-  // Personal smart-meter emulator state
-  const [simWeather, setSimWeather] = useState('sunny');
-  const [streamIntervalSec, setStreamIntervalSec] = useState(10);
-  const [autoStreaming, setAutoStreaming] = useState(false);
-  const [autoTickCount, setAutoTickCount] = useState(0);
-  const [simGenerating, setSimGenerating] = useState(false);
-  const [simResult, setSimResult] = useState(null);
-  const [simErr, setSimErr] = useState('');
-  const [gridSimRunning, setGridSimRunning] = useState(false);
+  const [feedStatus, setFeedStatus] = useState(null);
   const [myMeter, setMyMeter] = useState(null);
   const [myTariff, setMyTariff] = useState(null);
-
-  const hourRef = useRef(hour);
-  const weatherRef = useRef(simWeather);
-  hourRef.current = hour;
-  weatherRef.current = simWeather;
-  const autoTickCountRef = useRef(0);
-  autoTickCountRef.current = autoTickCount;
 
   const isConsumer = actor?.role === 'consumer';
   const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
@@ -159,87 +134,29 @@ export default function UserDashboardPage() {
     return () => { active = false; };
   }, [actorId, actorZoneId]);
 
-  // Gently check whether Admin grid-wide auto-telemetry is currently active.
+  // Periodically check the automatic backend smart-meter feed and gently refresh readings.
   useEffect(() => {
-    if (!actorId || typeof api.simulatorStatus !== 'function') return undefined;
+    if (!actorId) return undefined;
     let active = true;
-    const check = async () => {
+    const checkFeed = async () => {
+      if (typeof api.simulatorStatus !== 'function') return;
       try {
         const st = await api.simulatorStatus(actorId);
-        if (active) setGridSimRunning(Boolean(st?.running));
+        if (active) setFeedStatus(st);
       } catch {
-        if (active) setGridSimRunning(false);
+        if (active) setFeedStatus(null);
       }
     };
-    check();
-    const id = setInterval(check, 15_000);
+    checkFeed();
+    const id = setInterval(() => {
+      void checkFeed();
+      void loadTable().catch(() => {});
+    }, 15_000);
     return () => {
       active = false;
       clearInterval(id);
     };
-  }, [actorId]);
-
-  const generateSmartReading = useCallback(async ({ fromAuto = false } = {}) => {
-    if (!actorId || typeof api.simulatorGenerateSelf !== 'function') return;
-    setSimGenerating(true);
-    setSimErr('');
-    try {
-      const res = await api.simulatorGenerateSelf(
-        { weather: weatherRef.current, solarHour: hourRef.current },
-        actorId,
-      );
-      const reading = res?.reading;
-      setSimResult({
-        reading,
-        solarHour: res?.simulation?.solarHour ?? hourRef.current,
-        weather: res?.simulation?.weather ?? weatherRef.current,
-      });
-      if (fromAuto) {
-        const nextCount = autoTickCountRef.current + 1;
-        setAutoTickCount(nextCount);
-        if (nextCount >= MAX_SELF_AUTO_TICKS) {
-          setAutoStreaming(false);
-        }
-      }
-      setPage(1);
-      await Promise.all([loadOverview(), loadTable()]);
-    } catch (e) {
-      setSimErr(e.message);
-      if (fromAuto) setAutoStreaming(false);
-    } finally {
-      setSimGenerating(false);
-    }
-  }, [actorId, loadOverview, loadTable]);
-
-  // Stop auto-stream cleanly on actor change, unmount, or cap reached.
-  useEffect(() => {
-    setAutoStreaming(false);
-    setAutoTickCount(0);
-    setSimResult(null);
-  }, [actorId]);
-
-  useEffect(() => {
-    if (!autoStreaming) return undefined;
-    const id = setInterval(() => {
-      if (autoTickCountRef.current >= MAX_SELF_AUTO_TICKS) {
-        setAutoStreaming(false);
-        return;
-      }
-      void generateSmartReading({ fromAuto: true });
-    }, Number(streamIntervalSec) * 1000);
-    return () => clearInterval(id);
-  }, [autoStreaming, streamIntervalSec, generateSmartReading]);
-
-  const toggleAutoStream = () => {
-    if (autoStreaming) {
-      setAutoStreaming(false);
-      return;
-    }
-    setSimErr('');
-    setAutoTickCount(0);
-    setAutoStreaming(true);
-    void generateSmartReading({ fromAuto: true });
-  };
+  }, [actorId, loadTable]);
 
   // Verified-only totals from the FULL unpaginated dataset (consistent with Impact & backend surplus).
   const kpis = useMemo(() => {
@@ -352,10 +269,13 @@ export default function UserDashboardPage() {
             <span className="header-meta-text mono">
               {kpis.latest ? `Last verified: ${formatUtcDateTime(kpis.latest)}` : 'No verified readings yet'}
             </span>
-            {gridSimRunning && (
-              <span className="live-pill is-running">
-                <span className="live-dot" aria-hidden="true" />
-                Grid Telemetry Live
+            <span className={`live-pill ${feedStatus?.running ? 'is-running' : ''}`}>
+              <span className="live-dot" aria-hidden="true" />
+              Smart Meter · Auto-Syncing
+            </span>
+            {feedStatus?.lastTickAt && (
+              <span className="header-meta-text mono">
+                Synced: {formatUtcDateTime(feedStatus.lastTickAt, true)}
               </span>
             )}
           </div>
@@ -365,14 +285,13 @@ export default function UserDashboardPage() {
           <label className="dial">
             <div className="dial-head">
               <span>Solar Time: <b className="mono">{String(hour).padStart(2, '0')}:00</b></span>
-              <span className="sim-tag">Simulation</span>
             </div>
             <input
               type="range"
               min="0"
               max="23"
               value={hour}
-              aria-label="Simulate solar time of day (illustrative curve, not live readings)"
+              aria-label="Inspect solar time curve by hour"
               onChange={(e) => setHour(Number(e.target.value))}
             />
             <div className="dial-head">
@@ -388,7 +307,7 @@ export default function UserDashboardPage() {
       </header>
 
       <section className="bento-kpis" aria-label="Verified energy metrics">
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(245, 158, 11, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--amber) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">Generated Energy</span>
             <span className="kpi-icon is-amber"><SunIcon size={16} /></span>
@@ -397,7 +316,7 @@ export default function UserDashboardPage() {
           <span className="kpi-sub">All {kpis.count} verified readings</span>
         </SpotlightCard>
 
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(34, 211, 238, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--cyan) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">Consumed Energy</span>
             <span className="kpi-icon is-cyan"><ActivityIcon size={16} /></span>
@@ -406,7 +325,7 @@ export default function UserDashboardPage() {
           <span className="kpi-sub">Verified household demand</span>
         </SpotlightCard>
 
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">Net Surplus</span>
             <span className="kpi-icon is-emerald"><TrendingUpIcon size={16} /></span>
@@ -417,7 +336,7 @@ export default function UserDashboardPage() {
           <span className="kpi-sub">Generated minus consumed</span>
         </SpotlightCard>
 
-        <SpotlightCard className="kpi-card" spotlightColor="rgba(16, 185, 129, 0.14)">
+        <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 14%, transparent)">
           <div className="kpi-head">
             <span className="kpi-label">CO₂ Offset (Estimate)</span>
             <span className="kpi-icon is-emerald"><LeafIcon size={16} /></span>
@@ -427,7 +346,7 @@ export default function UserDashboardPage() {
         </SpotlightCard>
       </section>
 
-      <SpotlightCard className="street-panel" spotlightColor="rgba(34, 211, 238, 0.12)">
+      <SpotlightCard className="street-panel" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <Street
           hour={hour}
           zones={zones}
@@ -440,7 +359,7 @@ export default function UserDashboardPage() {
       {(myMeter || myTariff) && (
         <section className="hardware-strip" aria-label="Assigned smart meter and active zone tariff">
           {myMeter && (
-            <SpotlightCard spotlightColor="rgba(245, 158, 11, 0.12)">
+            <SpotlightCard spotlightColor="color-mix(in srgb, var(--amber) 12%, transparent)">
               <div className="hardware-card-row">
                 <strong className="btn-with-icon">
                   <CpuIcon size={15} />
@@ -457,7 +376,7 @@ export default function UserDashboardPage() {
             </SpotlightCard>
           )}
           {myTariff && (
-            <SpotlightCard spotlightColor="rgba(16, 185, 129, 0.12)">
+            <SpotlightCard spotlightColor="color-mix(in srgb, var(--emerald) 12%, transparent)">
               <div className="hardware-card-row">
                 <strong>{myTariff.planName}</strong>
                 <span className="badge ok">Active Tariff</span>
@@ -470,100 +389,6 @@ export default function UserDashboardPage() {
           )}
         </section>
       )}
-
-      <SpotlightCard className="sim-panel-card" spotlightColor="rgba(245, 158, 11, 0.14)">
-        <div className="section-head" style={{ marginBottom: '0.85rem' }}>
-          <div>
-            <h2 className="btn-with-icon">
-              <RadioIcon size={17} />
-              <span>Smart Meter Mode</span>
-            </h2>
-            <p>
-              Automatically generate realistic unverified readings using the Solar Time Simulator ({String(hour).padStart(2, '0')}:00) and weather profile.
-            </p>
-          </div>
-          <div className="header-meta-row" style={{ marginTop: 0 }}>
-            <span className="sim-tag">Virtual Sensor</span>
-            {autoStreaming && (
-              <span className="live-pill is-running">
-                <span className="live-dot" aria-hidden="true" />
-                Streaming ({autoTickCount}/{MAX_SELF_AUTO_TICKS})
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="smart-meter-bar">
-          <label>
-            <span className="btn-with-icon"><CloudSunIcon size={14} /> Weather Profile</span>
-            <select
-              aria-label="Smart meter weather"
-              value={simWeather}
-              onChange={(e) => setSimWeather(e.target.value)}
-            >
-              <option value="sunny">Sunny</option>
-              <option value="partly_cloudy">Partly Cloudy</option>
-              <option value="overcast">Overcast</option>
-            </select>
-          </label>
-
-          <label>
-            Stream Interval
-            <select
-              aria-label="Auto-stream interval"
-              value={streamIntervalSec}
-              onChange={(e) => setStreamIntervalSec(Number(e.target.value))}
-              disabled={autoStreaming}
-            >
-              <option value={10}>10s</option>
-              <option value={20}>20s</option>
-              <option value={30}>30s</option>
-            </select>
-          </label>
-
-          <button
-            type="button"
-            className="btn-primary btn-with-icon"
-            disabled={simGenerating}
-            onClick={() => generateSmartReading({ fromAuto: false })}
-          >
-            <span>{simGenerating ? 'Generating…' : 'Auto-Generate 1 Reading'}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${autoStreaming ? 'btn-danger' : 'btn-ghost'} btn-with-icon`}
-            onClick={toggleAutoStream}
-          >
-            {autoStreaming ? <SquareIcon size={13} /> : <PlayIcon size={13} />}
-            <span>{autoStreaming ? 'Stop Auto-Stream' : 'Auto-Stream My Meter'}</span>
-          </button>
-        </div>
-
-        {simErr && <p className="msg-err" role="alert">{simErr}</p>}
-
-        {simResult?.reading && (
-          <div className="smart-meter-result" role="status">
-            <div className="smart-meter-result__vals">
-              <span>
-                <strong className="mono amber">+{num(simResult.reading.generatedKwh).toFixed(3)} kWh</strong> gen
-              </span>
-              <span>
-                <strong className="mono cyan">{num(simResult.reading.consumedKwh).toFixed(3)} kWh</strong> used
-              </span>
-              {simResult.reading.batteryStateOfChargePct != null && (
-                <span>
-                  <strong className="mono emerald">{Number(simResult.reading.batteryStateOfChargePct).toFixed(2)}%</strong> SoC
-                </span>
-              )}
-              <span className="muted-text mono">
-                {String(simResult.solarHour).padStart(2, '0')}:00 · {WEATHER_LABELS[simResult.weather] ?? simResult.weather}
-              </span>
-            </div>
-            <span className="badge warn">Pending Operator Verification</span>
-          </div>
-        )}
-      </SpotlightCard>
 
       <SpotlightCard className="section-card">
         <div className="section-head">
