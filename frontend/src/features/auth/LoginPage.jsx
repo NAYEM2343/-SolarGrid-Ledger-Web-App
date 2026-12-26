@@ -265,10 +265,12 @@ export default function LoginPage() {
             </span>
             <div className="login-brand__text">
               <strong>SolarGrid Ledger</strong>
-              <span className={`status-chip ${statusTone}`}>
-                <i className="pulse-dot" />
-                {source}
-              </span>
+              {source && (
+                <span className={`status-chip ${statusTone}`}>
+                  <i className="pulse-dot" />
+                  {source}
+                </span>
+              )}
             </div>
           </div>
 

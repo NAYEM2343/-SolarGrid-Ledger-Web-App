@@ -252,7 +252,7 @@ export default function AdminOverviewPage() {
       )}
 
       <SpotlightCard className="street-panel" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
-        <Street hour={hour} zones={zones} summaries={summaries} />
+        <Street hour={hour} onHourChange={setHour} zones={zones} summaries={summaries} />
       </SpotlightCard>
 
       <div className="quick-links-grid">

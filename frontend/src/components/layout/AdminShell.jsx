@@ -46,10 +46,12 @@ export default function AdminShell() {
                 <strong>SolarGrid</strong>
                 <span className="admin-badge">Admin console</span>
               </div>
-              <span className={`status-chip ${statusTone}`}>
-                <i className="pulse-dot" />
-                {source}
-              </span>
+              {source && (
+                <span className={`status-chip ${statusTone}`}>
+                  <i className="pulse-dot" />
+                  {source}
+                </span>
+              )}
             </div>
           </div>
 

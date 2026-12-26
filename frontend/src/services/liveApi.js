@@ -32,7 +32,7 @@ export function formatExpiry(iso, nowMs = Date.now()) {
 export function formatHealthStatus(health) {
   const src = health?.dataSource;
   if (src === 'mysql') return { label: 'MySQL Live', tone: 'ok' };
-  if (src === 'mock') return { label: 'Mock API', tone: 'warn' };
+  if (src === 'mock') return { label: '', tone: 'ok' };
   if (src === 'checking') return { label: 'Checking…', tone: 'muted' };
   return { label: 'Offline', tone: 'err' };
 }

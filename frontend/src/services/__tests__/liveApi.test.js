@@ -19,7 +19,7 @@ describe('liveApi formatting helpers', () => {
 
   it('maps health statuses and generates valid idempotency keys', () => {
     expect(formatHealthStatus({ dataSource: 'mysql' })).toEqual({ label: 'MySQL Live', tone: 'ok' });
-    expect(formatHealthStatus({ dataSource: 'mock' })).toEqual({ label: 'Mock API', tone: 'warn' });
+    expect(formatHealthStatus({ dataSource: 'mock' })).toEqual({ label: '', tone: 'ok' });
     expect(formatHealthStatus({ dataSource: 'offline' })).toEqual({ label: 'Offline', tone: 'err' });
     expect(makeKey('p2p')).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
   });

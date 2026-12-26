@@ -42,10 +42,12 @@ export default function UserShell() {
             </span>
             <div>
               <strong>SolarGrid Home</strong>
-              <span className={`status-chip ${statusTone}`}>
-                <i className="pulse-dot" />
-                {source}
-              </span>
+              {source && (
+                <span className={`status-chip ${statusTone}`}>
+                  <i className="pulse-dot" />
+                  {source}
+                </span>
+              )}
             </div>
           </div>
 

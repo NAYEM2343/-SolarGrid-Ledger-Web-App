@@ -33,36 +33,37 @@
   --sky-top: #cfe8fb;
   --sky-bottom: #eef7fd;
 }
-:root[data-theme="field"] {
-  --bg: #e9efe6;
-  --surface: #f9fbf7;
-  --surface-strong: #f9fbf7;
-  --surface-inset: #eef3ea;
-  --border: #c5d1c0;
-  --border-hi: #98aa92;
-  --line: #b3c2ad;
-  --text: #132319;
-  --text-soft: #2b3d31;
-  --muted: #4f6355;
-  --bar: #17452f;
-  --bar-text: #f4f8f1;
-  --amber: #855000;
-  --amber-text: #7a4900;
-  --amber-soft: #6b4000;
-  --emerald: #1c6b3a;
-  --emerald-text: #0a5c3b;
-  --emerald-soft: #0a5c3b;
-  --cyan: #0c5f66;
-  --cyan-text: #0a5158;
-  --cyan-soft: #0a5158;
-  --sky: #0c5f66;
-  --rose: #b3213a;
-  --rose-text: #9c1c32;
-  --rose-soft: #9c1c32;
-  --rose-bg: #fdecee;
-  --on-accent: #ffffff;
-  --sky-top: #d3e9e4;
-  --sky-bottom: #eef5ea;
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #0c121b;
+  --surface: #131b27;
+  --surface-strong: #17202e;
+  --surface-inset: #0f1621;
+  --border: #253244;
+  --border-hi: #3b4d66;
+  --line: #2d3c52;
+  --text: #eef3f8;
+  --text-soft: #cfd8e3;
+  --muted: #93a3b8;
+  --bar: #162235;
+  --bar-text: #f3f7fb;
+  --amber: #f5b82e;
+  --amber-text: #fbbf24;
+  --amber-soft: #fcd34d;
+  --emerald: #34d399;
+  --emerald-text: #34d399;
+  --emerald-soft: #6ee7b7;
+  --cyan: #38bdf8;
+  --cyan-text: #38bdf8;
+  --cyan-soft: #7dd3fc;
+  --sky: #38bdf8;
+  --rose: #fb7185;
+  --rose-text: #fda4af;
+  --rose-soft: #fecdd3;
+  --rose-bg: #2a141c;
+  --on-accent: #0b111a;
+  --sky-top: #0f172a;
+  --sky-bottom: #162136;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -314,10 +315,20 @@ p { max-width: 72ch; }
 .street-wrap { display: grid; gap: 0.75rem; }
 .street-meta {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.5rem 0.75rem;
 }
 .street-meta__title { font-size: 0.82rem; font-weight: 600; color: var(--text-soft); }
-.street-svg { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--border); }
+.street-meta__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.street-mode-toggle {
+  display: inline-flex; align-items: center; gap: 0.2rem;
+  padding: 0.16rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface-inset);
+}
+.street-mode-toggle .btn-primary,
+.street-mode-toggle .btn-ghost { min-height: 28px; padding: 0.28rem 0.62rem; }
+.street-mode-toggle .btn-ghost { border-color: transparent; background: transparent; }
+.street-mode-toggle .btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.street-svg { width: 100%; height: auto; display: block; border-radius: var(--radius); border: 1px solid var(--border); }
 .street-node { cursor: pointer; outline: none; }
 .street-node:focus-visible path:first-of-type { stroke: var(--amber-text); stroke-width: 3.5; }
 .street-label { fill: var(--text); font-size: 11.5px; font-weight: 600; font-family: var(--font); }
@@ -916,6 +927,16 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
 .login-split > .theme-switch { position: absolute; top: 0.75rem; right: 1.5rem; }
 
 .btn-primary, .admin-frame .btn-primary, .auth-submit.is-resident { background: var(--bar); color: var(--bar-text); border: 1px solid var(--text); }
+:root[data-theme="night"] .nav-shell,
+:root[data-theme="night"] .admin-bar { border-bottom-color: var(--border-hi); }
+:root[data-theme="night"] .bento-kpis { border-block-color: var(--border-hi); }
+:root[data-theme="night"] th { border-bottom-color: var(--border-hi); }
+:root[data-theme="night"] .modal-backdrop { background: rgba(5, 8, 14, 0.72); }
+:root[data-theme="night"] .btn-primary,
+:root[data-theme="night"] .auth-submit.is-resident { background: var(--amber); color: var(--on-accent); border-color: var(--amber); }
+:root[data-theme="night"] .admin-frame .btn-primary { background: var(--cyan); color: var(--on-accent); border-color: var(--cyan); }
+:root[data-theme="night"] .btn-danger.solid { background: #be123c; border-color: #fb7185; color: #fff; }
+:root[data-theme="night"] ::selection { color: var(--on-accent); }
 
 /* Two-row header: brand and account on top, page links underneath */
 .nav-bar { padding-block: 0.7rem 0; row-gap: 0.55rem; }

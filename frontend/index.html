@@ -13,7 +13,13 @@
     />
     <script>
       try {
-        document.documentElement.dataset.theme = localStorage.getItem('sg-theme') || 'noon';
+        const saved = localStorage.getItem('sg-theme');
+        const theme = saved === 'night' ? 'night' : 'day';
+        document.documentElement.dataset.theme = theme;
+        if (theme === 'night') {
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', '#162235');
+        }
       } catch {}
     </script>
   </head>

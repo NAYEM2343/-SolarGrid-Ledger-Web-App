@@ -349,6 +349,7 @@ export default function UserDashboardPage() {
       <SpotlightCard className="street-panel" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <Street
           hour={hour}
+          onHourChange={setHour}
           zones={zones}
           summaries={summaries}
           pickedZoneId={pickedZoneId || String(actorZoneId || '')}
