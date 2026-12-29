@@ -120,7 +120,7 @@ export function createCertificatesRouter({
         throw new AppError(
           409,
           'CERTIFICATE_ALREADY_ISSUED',
-          'A carbon certificate already exists for this participant and exact period.',
+          'A carbon certificate already covers all or part of this period for this participant.',
         );
       }
 

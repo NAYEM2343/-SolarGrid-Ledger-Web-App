@@ -283,4 +283,50 @@ describe('10 counted domain tables (mock mode + login intact)', () => {
     const summaryHigh = await request(app).get('/api/certificates/summary?minOffsetKg=99999').set(DEMO_IDENTITY_HEADER, '10');
     expect(summaryHigh.body.data).toEqual([]);
   });
+
+  it('requires a demo identity for participant summaries', async () => {
+    const { app } = createFullMockApp();
+    const anon = await request(app).get('/api/analytics/participants');
+    expect(anon.status).toBe(401);
+    const operator = await request(app).get('/api/analytics/participants').set(DEMO_IDENTITY_HEADER, '10');
+    expect(operator.status).toBe(200);
+  });
+
+  it('rejects a certificate period that overlaps an issued one', async () => {
+    const { app } = createFullMockApp();
+    const res = await request(app)
+      .post('/api/certificates/issue')
+      .set(DEMO_IDENTITY_HEADER, '10')
+      .send({ participantId: 1, periodStart: '2026-12-01', periodEnd: '2026-12-20' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CERTIFICATE_ALREADY_ISSUED');
+  });
+
+  it('closes a dispute as reversed when the trade was already reversed from the ledger', async () => {
+    const { app } = createFullMockApp();
+    await request(app)
+      .post('/api/trades')
+      .set(DEMO_IDENTITY_HEADER, '3')
+      .set('Idempotency-Key', 'dispute-after-reversal')
+      .send({ listingId: '1', quantityKwh: 1 });
+    const ledger = await request(app).get('/api/ledger?limit=1').set(DEMO_IDENTITY_HEADER, '3');
+    const ledgerId = ledger.body.data.entries[0].entryId;
+    const dispute = await request(app)
+      .post('/api/disputes')
+      .set(DEMO_IDENTITY_HEADER, '3')
+      .send({ ledgerId, reason: 'Meter mismatch' });
+    const reversal = await request(app)
+      .post(`/api/ledger/${ledgerId}/reverse`)
+      .set(DEMO_IDENTITY_HEADER, '10')
+      .send({ reason: 'Reversed from audit ledger' });
+    expect(reversal.status).toBe(201);
+
+    const resolved = await request(app)
+      .patch(`/api/disputes/${dispute.body.data.id}/resolve`)
+      .set(DEMO_IDENTITY_HEADER, '10')
+      .send({ action: 'reverse', resolutionNote: 'Already refunded' });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.data.status).toBe('resolved_reversed');
+    expect(resolved.body.data.reversalLedgerId).toBe(reversal.body.data.entryId);
+  });
 });

@@ -376,8 +376,9 @@ export function createMockOperationsRepository({
       return carbonCertificates.some(
         (c) =>
           c.participantId === Number(participantId) &&
-          Date.parse(c.periodStart) === startMs &&
-          Date.parse(c.periodEnd) === endMs,
+          // Any overlap counts: the same kWh must never be certified twice.
+          Date.parse(c.periodStart) <= endMs &&
+          Date.parse(c.periodEnd) >= startMs,
       );
     },
 

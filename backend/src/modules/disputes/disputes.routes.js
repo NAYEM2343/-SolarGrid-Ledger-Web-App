@@ -204,10 +204,21 @@ export function createDisputesRouter({
       let nextStatus = 'dismissed';
 
       if (action === 'reverse') {
-        const reversal = await tradeService.reverse(req.actor, existing.ledgerId, {
-          reason: resolutionNote,
-        });
-        reversalLedgerId = reversal.entryId;
+        // The operator may already have reversed this trade from the Audit Ledger.
+        // Link that entry instead of failing and leaving only "dismiss" available.
+        const prior = tradeStore?.read((tx) =>
+          tx.ledger
+            .all()
+            .find((e) => e.entryType === 'REVERSAL' && String(e.reversesLedgerId) === String(existing.ledgerId)),
+        );
+        if (prior) {
+          reversalLedgerId = prior.id;
+        } else {
+          const reversal = await tradeService.reverse(req.actor, existing.ledgerId, {
+            reason: resolutionNote,
+          });
+          reversalLedgerId = reversal.entryId;
+        }
         nextStatus = 'resolved_reversed';
       }
 

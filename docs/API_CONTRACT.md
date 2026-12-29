@@ -55,7 +55,7 @@ Trade execution sets `Idempotency-Replayed: true|false` (exposed via CORS).
 | `PATCH` | `/api/disputes/:id/resolve` | Required (`operator`) | `{ action: "dismiss" \| "reverse", resolutionNote }`; `"reverse"` runs atomic append-only ledger reversal + wallet refund/clawback. |
 | `GET` | `/api/certificates` | Required | List issued carbon certificates (residents scoped to self; operator sees all). |
 | `GET` | `/api/certificates/summary` | Required | Zone-level grouped CO₂ certificate totals with `?minOffsetKg=` (`GROUP BY ... HAVING` equivalent). |
-| `POST` | `/api/certificates/issue` | Required (`operator`) | Issue verified CO₂ certificate for `{ participantId, periodStart, periodEnd }` using zone tariff CO₂ factor (`409 NO_VERIFIED_GENERATION`, `409 CERTIFICATE_ALREADY_ISSUED`). |
+| `POST` | `/api/certificates/issue` | Required (`operator`) | Issue verified CO₂ certificate for `{ participantId, periodStart, periodEnd }` using zone tariff CO₂ factor (`409 NO_VERIFIED_GENERATION`, `409 CERTIFICATE_ALREADY_ISSUED` when the period overlaps an issued one). |
 | `GET` | `/api/listings` | Optional | Filter/sort/paginate listings (`zoneId`, `sellerId`, `status`, `minKwh`, `maxKwh`, `minPrice`, `maxPrice`, `q`, `sort`, `page`, `limit`). Returns server-derived `actions.{canEdit, canCancel}` and derived effective `status`. |
 | `GET` | `/api/listings/:id` | Optional | Single listing detail with `actions`. |
 | `POST` | `/api/listings` | Required (`prosumer`) | Create open listing (`quantityKwh`, `pricePerKwh`, optional `expiresAt <= 30d`). Enforces verified surplus capacity. |
@@ -73,7 +73,7 @@ Trade execution sets `Idempotency-Replayed: true|false` (exposed via CORS).
 | `GET` | `/api/analytics/trades` | Optional | Period completed trade volume, settlement (`SC`), and weighted average price. |
 | `GET` | `/api/analytics/activity` | Optional | Listing activity and trade status summary (`completed`, `reversed`, `reversal`, `disputed`). |
 | `GET` | `/api/analytics/zones` | Optional | Subquery-first zone energy & trading comparison (no double counting). |
-| `GET` | `/api/analytics/participants` | Optional | Privacy-preserving hashed-alias summary (`P-XXXXXX`); self-only for participants, all-aliased for operators. |
+| `GET` | `/api/analytics/participants` | Required | Privacy-preserving hashed-alias summary (`P-XXXXXX`); self-only for participants, all-aliased for operators. |
 
 ## Deferred Database Parity Items (Groupmate)
 - `mysqlTradeRepository.js`: exclude reversed trades from `listLedger()` summary totals and add `buyerBalance`, `projectedBalance`, and `remainingAfterKwh` to `quote()`.

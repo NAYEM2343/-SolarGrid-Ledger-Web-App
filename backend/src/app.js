@@ -224,6 +224,9 @@ export function createApp({
     identity.optional,
     createLedgerRouter({ tradeService, sourceMeta: tradeSourceMeta }),
   );
+  // Participant summaries need a known actor: without this, the reporting router's
+  // no-actor fallback treats an anonymous request as an operator outside production.
+  app.use('/api/analytics/participants', identity.required);
   app.use(
     '/api/analytics',
     identity.optional,
