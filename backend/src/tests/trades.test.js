@@ -9,7 +9,7 @@ import { createErrorHandler } from '../middleware/errorHandler.js';
 const PEOPLE = {
   p_alice: { id: 'p_alice', name: 'Alice Prosumer', role: 'prosumer', zoneId: 'z1' },
   p_bob: { id: 'p_bob', name: 'Bob Consumer', role: 'consumer', zoneId: 'z1' },
-  p_cara: { id: 'p_cara', name: 'Cara Consumer', role: 'consumer', zoneId: 'z2' },
+  p_cara: { id: 'p_cara', name: 'Cara Consumer', role: 'consumer', zoneId: 'z1' },
   p_op: { id: 'p_op', name: 'Grid Operator', role: 'operator', zoneId: 'z1' },
 };
 const NOW = new Date('2026-12-20T10:00:00.000Z');
@@ -64,7 +64,7 @@ describe('trade service', () => {
   it('successful trade: server-derived values, listing reduced, one ledger entry', async () => {
     const { trade, replayed } = await env.service.execute(bob, { listingId: 'l1', quantityKwh: '2.5' }, K(1));
     expect(replayed).toBe(false);
-    expect(trade).toMatchObject({ tradeId: 'trd_id1', buyerId: 'p_bob', buyerName: 'Bob Consumer', sellerId: 'p_alice', sellerName: 'Alice Prosumer', quantityKwh: 2.5, pricePerKwh: 0.12, totalCredits: 0.3, unit: 'credits', createdAt: NOW.toISOString() });
+    expect(trade).toMatchObject({ tradeId: 'trd_id1', buyerId: 'p_bob', buyerName: 'Bob Consumer', sellerId: 'p_alice', sellerName: 'Alice Prosumer', quantityKwh: 2.5, pricePerKwh: 0.12, totalCredits: 0.3, unit: 'BDT', createdAt: NOW.toISOString() });
     expect(env.port.read('l1')).toMatchObject({ remainingKwh: 7.5, status: 'open' });
     expect(env.store.snapshot().ledger).toHaveLength(1);
     expect(env.store.snapshot().ledger[0].tradeId).toBe(trade.tradeId);

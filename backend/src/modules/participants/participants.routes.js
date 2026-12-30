@@ -9,12 +9,14 @@ import { requireRole } from '../../middleware/requireRole.js';
 //   PATCH /:id/status              operator-only toggle of participants.is_active (non-operators)
 export function createParticipantsRouter(controller, identity = null) {
   const router = Router();
-  router.get('/', asyncHandler(controller.list));
-  router.get('/:id/listing-capacity', asyncHandler(controller.listingCapacity));
   if (identity?.required) {
+    router.get('/', identity.required, asyncHandler(controller.list));
+    router.get('/:id/listing-capacity', identity.required, asyncHandler(controller.listingCapacity));
     router.post('/', identity.required, requireRole('operator'), asyncHandler(controller.create));
     router.patch('/:id/status', identity.required, requireRole('operator'), asyncHandler(controller.updateStatus));
   } else {
+    router.get('/', asyncHandler(controller.list));
+    router.get('/:id/listing-capacity', asyncHandler(controller.listingCapacity));
     router.post('/', asyncHandler(controller.create));
     router.patch('/:id/status', asyncHandler(controller.updateStatus));
   }

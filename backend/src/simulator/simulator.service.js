@@ -161,8 +161,8 @@ export function createSimulatorService({
     return nowSecMs;
   }
 
-  async function persistUniqueReading({ participant, sample }) {
-    let candidateMs = initialCandidateMs(participant.id);
+  async function persistUniqueReading({ participant, sample, preferredCandidateMs = null }) {
+    let candidateMs = preferredCandidateMs ?? initialCandidateMs(participant.id);
 
     for (let attempt = 0; attempt < MAX_COLLISION_RETRIES; attempt += 1) {
       const recordedAt = new Date(candidateMs).toISOString();
@@ -277,16 +277,17 @@ export function createSimulatorService({
           participant,
           zone,
           meter,
-          recordedAt: body.solarHour !== undefined ? null : new Date(candidateMs).toISOString(),
-          solarHour,
+          recordedAt: new Date(candidateMs).toISOString(),
+          solarHour: body.solarHour !== undefined ? solarHour : null,
           intervalHours,
           weather,
           previousBatterySoc,
+          supportsIslanding: false,
           random,
         });
 
         try {
-          const saved = await persistUniqueReading({ participant, sample });
+          const saved = await persistUniqueReading({ participant, sample, preferredCandidateMs: candidateMs });
           if (saved) {
             createdReadings.push(saved);
           } else {

@@ -93,6 +93,9 @@ export function createMetersRouter({
       if (!existing) throw new NotFoundError(`Smart meter ${id} was not found.`);
 
       const updated = await operationsRepository.updateMeterStatus(id, meterStatus);
+      if (!updated) {
+        throw new AppError(500, 'INTERNAL_ERROR', 'Failed to update meter status.');
+      }
 
       // Automatically record an operational maintenance log entry when meter status changes.
       if (existing.meterStatus !== meterStatus) {
@@ -112,10 +115,6 @@ export function createMetersRouter({
           notes,
           startedAt: clock().toISOString(),
         });
-      }
-
-      if (!updated) {
-        throw new AppError(500, 'INTERNAL_ERROR', 'Failed to update meter status.');
       }
 
       sendSuccess(res, { data: updated, meta: sourceMeta() });

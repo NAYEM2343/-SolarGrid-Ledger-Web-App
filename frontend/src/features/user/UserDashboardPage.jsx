@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BD_SIMULATION_DISCLAIMER,
   CO2_FACTOR_KG_PER_KWH,
   credits,
   dhakaInputToUtcIso,
@@ -26,6 +27,7 @@ import BlurText from '../../components/motion/BlurText.jsx';
 import CountUp from '../../components/motion/CountUp.jsx';
 import MagneticTabs from '../../components/motion/MagneticTabs.jsx';
 import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
+import MicrogridBalancePanel from '../../components/data-display/MicrogridBalancePanel.jsx';
 import Street from '../../components/data-display/Street.jsx';
 
 const PAGE_SIZE = 10;
@@ -35,7 +37,7 @@ function toUtcIso(localValue) {
 }
 
 export default function UserDashboardPage() {
-  const { zones, actor, actorId, refreshCapacity, zoneName } = useSession();
+  const { zones, actor, actorId, capacity, refreshCapacity, zoneName } = useSession();
   const [hour, setHour] = useState(12);
   const [pickedZoneId, setPickedZoneId] = useState('');
   const [status, setStatus] = useState('');
@@ -52,6 +54,7 @@ export default function UserDashboardPage() {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [recordedAt, setRecordedAt] = useState(nowUtcInput);
   const [genInput, setGenInput] = useState('');
   const [useInput, setUseInput] = useState('');
@@ -60,6 +63,7 @@ export default function UserDashboardPage() {
   const [feedStatus, setFeedStatus] = useState(null);
   const [myMeter, setMyMeter] = useState(null);
   const [myTariff, setMyTariff] = useState(null);
+  const [zoneBalance, setZoneBalance] = useState(null);
 
   const isConsumer = actor?.role === 'consumer';
   const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
@@ -95,9 +99,9 @@ export default function UserDashboardPage() {
     setLoading(true);
     try {
       await Promise.all([loadOverview(), loadTable()]);
-      setError('');
+      setLoadError('');
     } catch (e) {
-      setError(e.message);
+      setLoadError(e.message);
     } finally {
       setLoading(false);
     }
@@ -125,6 +129,13 @@ export default function UserDashboardPage() {
           api.tariffs({ zoneId: actorZoneId, activeOnly: true }, actorId)
             .then((res) => { if (active) setMyTariff(toList(res)[0] ?? null); })
             .catch(() => { if (active) setMyTariff(null); }),
+        );
+      }
+      if (typeof api.zoneEnergyBalance === 'function' && actorZoneId) {
+        tasks.push(
+          api.zoneEnergyBalance(actorZoneId, { intervalHours: 24 })
+            .then((res) => { if (active) setZoneBalance(res ?? null); })
+            .catch(() => { if (active) setZoneBalance(null); }),
         );
       }
       await Promise.all(tasks);
@@ -270,7 +281,7 @@ export default function UserDashboardPage() {
             </span>
             <span className={`live-pill ${feedStatus?.running ? 'is-running' : ''}`}>
               <span className="live-dot" aria-hidden="true" />
-              Smart Meter · Auto-Syncing
+              {feedStatus?.running ? 'Smart Meter · Auto-Syncing' : 'Smart Meter · Paused / Offline'}
             </span>
             {feedStatus?.lastTickAt && (
               <span className="header-meta-text mono">
@@ -304,6 +315,8 @@ export default function UserDashboardPage() {
           </label>
         </div>
       </header>
+
+      {loadError && <p className="msg-err" role="alert">{loadError}</p>}
 
       <section className="bento-kpis" aria-label="Verified energy metrics">
         <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--amber) 14%, transparent)">
@@ -352,9 +365,19 @@ export default function UserDashboardPage() {
           zones={zones}
           summaries={summaries}
           pickedZoneId={pickedZoneId || String(actorZoneId || '')}
-          onPick={setPickedZoneId}
+          onPick={(id) => setPickedZoneId((prev) => (String(prev) === String(id) ? '' : String(id)))}
         />
       </SpotlightCard>
+
+      {zoneBalance && (
+        <section aria-label="Local microgrid energy balance">
+          <MicrogridBalancePanel
+            summary={zoneBalance}
+            capacity={actor?.role === 'prosumer' ? capacity : null}
+          />
+          <p className="field-hint" style={{ marginTop: '0.4rem' }}>{BD_SIMULATION_DISCLAIMER}</p>
+        </section>
+      )}
 
       {(myMeter || myTariff) && (
         <section className="hardware-strip" aria-label="Assigned smart meter and active zone tariff">

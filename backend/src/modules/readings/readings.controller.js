@@ -1,4 +1,4 @@
-import { ValidationError } from '../../shared/errors.js';
+import { ForbiddenError, ValidationError } from '../../shared/errors.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
 import { parseCreateReadingBody, parseReadingsQuery } from './readings.validation.js';
 
@@ -6,6 +6,12 @@ export function createReadingsController({ service, clock }) {
   return {
     async list(req, res) {
       const filters = parseReadingsQuery(req.query);
+      if (req.actor && req.actor.role !== 'operator') {
+        if (filters.participantId !== undefined && Number(filters.participantId) !== Number(req.actor.id)) {
+          throw new ForbiddenError('Residents can only view their own meter readings.');
+        }
+        filters.participantId = Number(req.actor.id);
+      }
       sendSuccess(res, await service.listReadings(filters));
     },
 

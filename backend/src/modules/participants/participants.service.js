@@ -1,5 +1,5 @@
 import { LISTING_SELLER_ROLES } from '../../shared/constants.js';
-import { AppError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { generateAccessCode } from '../auth/accessCode.js';
 
 export function createParticipantsService({
@@ -13,7 +13,7 @@ export function createParticipantsService({
   });
 
   return {
-    async list(filters) {
+    async list(filters, actor = null) {
       if (filters.zoneId !== undefined && !(await energyRepository.getZoneById(filters.zoneId))) {
         throw new NotFoundError(`Zone ${filters.zoneId} was not found.`);
       }
@@ -22,20 +22,24 @@ export function createParticipantsService({
         energyRepository.listZones(),
       ]);
       const zoneName = new Map(zones.map((zone) => [zone.id, zone.name]));
+      const canSeeAllBalances = !actor || actor.role === 'operator';
       const start = (filters.page - 1) * filters.limit;
-      const data = participants.slice(start, start + filters.limit).map((participant) => ({
-        id: participant.id,
-        name: participant.name,
-        role: participant.role,
-        zone: { id: participant.zoneId, name: zoneName.get(participant.zoneId) },
-        ...(participant.walletBalance !== undefined
-          ? { walletBalance: Number(participant.walletBalance) }
-          : {}),
-        ...(participant.openingBalance !== undefined
-          ? { openingBalance: Number(participant.openingBalance) }
-          : {}),
-        ...(participant.isActive !== undefined ? { isActive: Boolean(participant.isActive) } : {}),
-      }));
+      const data = participants.slice(start, start + filters.limit).map((participant) => {
+        const showBalance = canSeeAllBalances || Number(participant.id) === Number(actor?.id);
+        return {
+          id: participant.id,
+          name: participant.name,
+          role: participant.role,
+          zone: { id: participant.zoneId, name: zoneName.get(participant.zoneId) },
+          ...(showBalance && participant.walletBalance !== undefined
+            ? { walletBalance: Number(participant.walletBalance) }
+            : {}),
+          ...(showBalance && participant.openingBalance !== undefined
+            ? { openingBalance: Number(participant.openingBalance) }
+            : {}),
+          ...(participant.isActive !== undefined ? { isActive: Boolean(participant.isActive) } : {}),
+        };
+      });
       return {
         data,
         meta: {
@@ -55,7 +59,10 @@ export function createParticipantsService({
 
     // How much energy a participant may still offer: verified surplus minus
     // energy already committed to listings. Computed on the server.
-    async getListingCapacity(id) {
+    async getListingCapacity(id, actor = null) {
+      if (actor && actor.role !== 'operator' && Number(actor.id) !== Number(id)) {
+        throw new ForbiddenError('Residents can only inspect their own listing capacity.');
+      }
       const participant = await energyRepository.getParticipantById(id);
       if (!participant) throw new NotFoundError(`Participant ${id} was not found.`);
       const capacity = await marketplaceRepository.getListingCapacity(id, { now: clock() });

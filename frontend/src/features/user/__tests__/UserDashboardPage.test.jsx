@@ -12,6 +12,7 @@ vi.mock('../../../services/liveApi.js', async () => {
     api: {
       ...actual.api,
       zoneSummary: vi.fn(),
+      zoneEnergyBalance: vi.fn(),
       readings: vi.fn(),
       createReading: vi.fn(),
       deleteReading: vi.fn(),
@@ -30,6 +31,7 @@ describe('UserDashboardPage', () => {
     api.zoneSummary.mockResolvedValue({
       zones: [{ zoneId: 1, name: 'Riverside Cluster', generatedKwh: 100, consumedKwh: 60, gridStatus: 'online' }],
     });
+    api.zoneEnergyBalance.mockResolvedValue(null);
     fetchAllParticipantReadings.mockResolvedValue([
       { id: 1, participantId: 1, recordedAt: '2026-12-15T18:00:00Z', generatedKwh: 30, consumedKwh: 10, batteryStateOfChargePct: 80, verificationStatus: 'verified' },
     ]);

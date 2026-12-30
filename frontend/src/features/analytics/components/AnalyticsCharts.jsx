@@ -17,7 +17,8 @@ function pickTickIndices(length, maxTicks = 7) {
 
 function shortLabel(label = '') {
   const s = String(label);
-  if (s.startsWith('Week of ')) return s.slice(8, 13);
+  // "Week of 2026-12-14" -> "12-14" (previously sliced indices 8..13 which returned "2026-").
+  if (s.startsWith('Week of ')) return s.slice(13, 18);
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(5);
   return s;
 }

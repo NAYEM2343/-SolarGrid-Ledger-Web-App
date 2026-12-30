@@ -36,7 +36,7 @@ const openListings = [
   {
     id: 2,
     seller: { id: 4, name: 'Imran Chowdhury', role: 'prosumer' },
-    zone: { id: 2, name: 'Hillcrest Cluster' },
+    zone: { id: 1, name: 'Mirpur (Dhaka)' },
     quantityKwh: 60,
     remainingKwh: 60,
     soldKwh: 0,

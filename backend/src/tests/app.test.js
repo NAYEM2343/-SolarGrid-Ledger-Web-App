@@ -141,6 +141,9 @@ describe('config', () => {
       nodeEnv: 'development',
       corsOrigin: ['http://localhost:5173'],
       dataSource: 'mock',
+      demoMode: false,
+      sessionSecret: 'solargrid-dev-session-secret-change-in-production',
+      accessCodeSalt: 'change-me-demo-salt',
       db: {
         host: '127.0.0.1',
         port: 3306,

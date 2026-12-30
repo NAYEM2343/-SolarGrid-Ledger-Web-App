@@ -21,6 +21,38 @@ function parseOptionalOffset(raw) {
   return Number(text);
 }
 
+async function fetchAllWalletTx(operationsRepository, participantId) {
+  const pageSize = 200;
+  let offset = 0;
+  let all = [];
+  while (true) {
+    const res = await operationsRepository.listWalletTransactions({
+      participantId,
+      limit: pageSize,
+      offset,
+    });
+    const items = res.items ?? [];
+    all = all.concat(items);
+    if (all.length >= (res.total ?? items.length) || items.length < pageSize) break;
+    offset += pageSize;
+  }
+  return all;
+}
+
+async function fetchAllLedgerEntries(tradeService, actor) {
+  const pageSize = 200;
+  let offset = 0;
+  let all = [];
+  while (true) {
+    const res = await tradeService.listLedger(actor, { limit: pageSize, offset });
+    const entries = res.entries ?? [];
+    all = all.concat(entries);
+    if (all.length >= (res.total ?? entries.length) || entries.length < pageSize) break;
+    offset += pageSize;
+  }
+  return all;
+}
+
 // Mounted at /api/wallets.
 export function createWalletsRouter({ operationsRepository, tradeService, identity }) {
   const router = Router();
@@ -63,7 +95,7 @@ export function createWalletsRouter({ operationsRepository, tradeService, identi
     }),
   );
 
-  // Unified chronological feed combining energy_ledger + wallet_transactions (models live SQL UNION).
+  // Unified chronological feed combining ALL energy_ledger + ALL wallet_transactions (no silent cap).
   router.get(
     '/activity',
     identity.required,
@@ -74,16 +106,15 @@ export function createWalletsRouter({ operationsRepository, tradeService, identi
       const offset = parseOptionalOffset(req.query.offset);
       const actor = req.actor;
 
-      const [walletRes, ledgerRes] = await Promise.all([
-        operationsRepository.listWalletTransactions({
-          participantId: actor.role === 'operator' ? undefined : Number(actor.id),
-          limit: 1000,
-          offset: 0,
-        }),
-        tradeService.listLedger(actor, { limit: 200, offset: 0 }),
+      const [walletItems, ledgerItems] = await Promise.all([
+        fetchAllWalletTx(
+          operationsRepository,
+          actor.role === 'operator' ? undefined : Number(actor.id),
+        ),
+        fetchAllLedgerEntries(tradeService, actor),
       ]);
 
-      const walletFeed = walletRes.items.map((w) => ({
+      const walletFeed = walletItems.map((w) => ({
         activityId: `wallet-${w.id}`,
         source: 'wallet_transactions',
         eventType: w.txType,
@@ -97,22 +128,35 @@ export function createWalletsRouter({ operationsRepository, tradeService, identi
         summary: w.description,
       }));
 
-      const ledgerFeed = (ledgerRes.entries ?? []).map((e) => ({
-        activityId: `ledger-${e.entryId}`,
-        source: 'energy_ledger',
-        eventType: e.entryType,
-        createdAt: e.createdAt,
-        participantId: actor.role === 'operator' ? e.buyerId : Number(actor.id),
-        participantName: `${e.sellerName} → ${e.buyerName}`,
-        amountSc: Number(e.totalCredits),
-        balanceAfterSc: null,
-        quantityKwh: Number(e.quantityKwh),
-        referenceId: `Ledger #${e.entryId}`,
-        summary:
-          e.entryType === 'REVERSAL'
-            ? `Reversal of #${e.reversesLedgerId}: ${e.reason ?? ''}`.trim()
-            : `${Number(e.quantityKwh).toFixed(3)} kWh trade (${e.sellerName} → ${e.buyerName})`,
-      }));
+      const ledgerFeed = ledgerItems.map((e) => {
+        const isBuyer = Number(e.buyerId) === Number(actor.id);
+        let signedAmount = Number(e.totalCredits);
+        if (actor.role !== 'operator') {
+          if (e.entryType === 'REVERSAL') {
+            signedAmount = isBuyer ? Number(e.totalCredits) : -Number(e.totalCredits);
+          } else {
+            signedAmount = isBuyer ? -Number(e.totalCredits) : Number(e.totalCredits);
+          }
+        } else if (e.entryType === 'REVERSAL') {
+          signedAmount = -Number(e.totalCredits);
+        }
+        return {
+          activityId: `ledger-${e.entryId}`,
+          source: 'energy_ledger',
+          eventType: e.entryType,
+          createdAt: e.createdAt,
+          participantId: actor.role === 'operator' ? e.buyerId : Number(actor.id),
+          participantName: `${e.sellerName} → ${e.buyerName}`,
+          amountSc: signedAmount,
+          balanceAfterSc: null,
+          quantityKwh: Number(e.quantityKwh),
+          referenceId: `Ledger #${e.entryId}`,
+          summary:
+            e.entryType === 'REVERSAL'
+              ? `Reversal of #${e.reversesLedgerId}: ${e.reason ?? ''}`.trim()
+              : `${Number(e.quantityKwh).toFixed(3)} kWh trade (${e.sellerName} → ${e.buyerName})`,
+        };
+      });
 
       const combined = [...walletFeed, ...ledgerFeed].sort((a, b) => {
         if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;

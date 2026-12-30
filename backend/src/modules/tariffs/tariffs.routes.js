@@ -1,15 +1,14 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { requireRole } from '../../middleware/requireRole.js';
-import { NotFoundError, ValidationError } from '../../shared/errors.js';
+import { AppError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { hasAtMostThreeDecimals } from '../../shared/energy.js';
+import { hasAtMostTwoDecimals } from '../../shared/money.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
 import { optionalPositiveInt, parseIdParam } from '../../shared/validation.js';
 
-const hasAtMostTwoDecimals = (v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
-const hasAtMostThreeDecimals = (v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6;
-
 // Mounted at /api/tariffs.
-export function createTariffsRouter({ operationsRepository, identity }) {
+export function createTariffsRouter({ operationsRepository, identity, tariffLimits = null }) {
   const router = Router();
   const sourceMeta = () => ({
     dataSource: operationsRepository.dataSource,
@@ -112,6 +111,26 @@ export function createTariffsRouter({ operationsRepository, identity }) {
       if (errors.length > 0) throw new ValidationError(errors);
       if (Object.keys(patch).length === 0) {
         throw new ValidationError([{ field: 'body', message: 'Provide at least one field to update.' }]);
+      }
+
+      if (patch.isActive === false && existing.isActive) {
+        const zoneActive = await operationsRepository.listTariffs({
+          zoneId: existing.zoneId,
+          activeOnly: true,
+        });
+        if (zoneActive.length <= 1) {
+          throw new AppError(
+            409,
+            'LAST_ACTIVE_TARIFF',
+            'Cannot deactivate the only active tariff plan for this microgrid zone.',
+          );
+        }
+      }
+
+      if (tariffLimits) {
+        if (patch.minPricePerKwh !== undefined && patch.minPricePerKwh < 0.01) {
+          throw new ValidationError([{ field: 'minPricePerKwh', message: 'Must be at least 0.01.' }]);
+        }
       }
 
       const updated = await operationsRepository.updateTariff(id, patch);

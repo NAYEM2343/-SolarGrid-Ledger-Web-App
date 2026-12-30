@@ -25,6 +25,24 @@ export const tradeErrors = {
     new TradeError('OPERATOR_ONLY', 403, 'Only an active grid operator can perform this action.'),
   selfTrade: () =>
     new TradeError('SELF_TRADE_NOT_ALLOWED', 403, 'You cannot buy from your own listing.'),
+  crossZoneNotAllowed: (reason) =>
+    new TradeError(
+      'CROSS_ZONE_TRADE_NOT_ALLOWED',
+      403,
+      reason || 'Cross-microgrid trading is prohibited: buyer and seller must be in the same microgrid.',
+    ),
+  microgridOffline: (reason) =>
+    new TradeError(
+      'MICROGRID_OFFLINE',
+      409,
+      reason || 'This microgrid is offline and cannot execute this trade.',
+    ),
+  interconnectionExceeded: (reason) =>
+    new TradeError(
+      'INTERCONNECTION_CAPACITY_EXCEEDED',
+      409,
+      reason || 'Requested transfer exceeds active interconnection capacity.',
+    ),
   listingNotFound: () => new TradeError('LISTING_NOT_FOUND', 404, 'Listing not found.'),
   tradeNotFound: () => new TradeError('TRADE_NOT_FOUND', 404, 'Trade not found.'),
   ledgerNotFound: () => new TradeError('LEDGER_ENTRY_NOT_FOUND', 404, 'Ledger entry not found.'),
@@ -41,14 +59,14 @@ export const tradeErrors = {
     new TradeError(
       'INSUFFICIENT_BALANCE',
       409,
-      `Insufficient wallet balance (${balanceCredits} credits available; ${requiredCredits} credits required).`,
+      `Insufficient wallet balance (৳${Number(balanceCredits).toFixed(2)} demo money available; ৳${Number(requiredCredits).toFixed(2)} required).`,
       { balanceCredits, requiredCredits },
     ),
   insufficientSellerBalance: (balanceCredits, requiredCredits) =>
     new TradeError(
       'INSUFFICIENT_SELLER_BALANCE',
       409,
-      `Seller wallet balance (${balanceCredits} credits) is too low to refund ${requiredCredits} credits.`,
+      `Seller wallet balance (৳${Number(balanceCredits).toFixed(2)} demo money) is too low to refund ৳${Number(requiredCredits).toFixed(2)}.`,
       { balanceCredits, requiredCredits },
     ),
   alreadyReversed: () =>

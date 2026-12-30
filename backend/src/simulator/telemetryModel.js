@@ -1,4 +1,9 @@
-import { BD_UTC_OFFSET_MS, SOLAR_ASSUMPTIONS } from '../config/bdAssumptions.js';
+import {
+  BATTERY_DEFAULTS,
+  BD_UTC_OFFSET_MS,
+  SOLAR_ASSUMPTIONS,
+} from '../config/bdAssumptions.js';
+import { stepBatterySoc } from '../microgrid/microgridEngine.js';
 import { MAX_KWH_PER_READING } from '../shared/constants.js';
 import { AppError } from '../shared/errors.js';
 
@@ -16,9 +21,13 @@ export const GRID_STATUS_FACTORS = Object.freeze({
   offline: 0.0,
 });
 
-const MIN_BATTERY_SOC = 15;
-const MAX_BATTERY_SOC = 99;
 const DEFAULT_FALLBACK_CAPACITY_KW = 5.0;
+
+// Truncate DOWN to 3 decimal places so rounded energy can NEVER exceed physical capacity * intervalHours.
+function floor3(value) {
+  const floored = Math.floor((Number(value) || 0) * 1000 + 1e-9) / 1000;
+  return Object.is(floored, -0) ? 0 : Math.max(0, floored);
+}
 
 function round3(value) {
   const rounded = Math.round(value * 1000) / 1000;
@@ -59,13 +68,13 @@ export function getDhakaTimeParts(recordedAt) {
 
 /**
  * Seasonal sunrise and sunset hours in Asia/Dhaka (approximate 23.8°N latitude, demo assumption).
- * - June 21 (DOY ~172): sunrise ~05:12, sunset ~18:45
- * - Dec 21  (DOY ~355): sunrise ~06:36, sunset ~17:15
+ * - June 21 (DOY ~172): sunrise ~05:14, sunset ~18:46
+ * - Dec 21  (DOY ~355): sunrise ~06:46, sunset ~17:14
  */
 export function getSeasonalSunWindow(dayOfYear = 172) {
   const phase = ((dayOfYear - 172) / 365) * 2 * Math.PI;
   const seasonal = Math.cos(phase); // +1 at summer solstice, -1 at winter solstice
-  const halfDayHours = 6.0 + 0.77 * seasonal; // ~5.23h winter to ~6.77h summer
+  const halfDayHours = 6.0 + 0.77 * seasonal;
   const solarNoon = 12.0;
   return {
     sunriseHour: round2(solarNoon - halfDayHours),
@@ -73,7 +82,7 @@ export function getSeasonalSunWindow(dayOfYear = 172) {
   };
 }
 
-/** Returns seasonal atmospheric factor for Bangladesh (monsoon Jun–Sep & winter morning fog Dec–Jan). */
+/** Returns seasonal atmospheric & thermal factor for Bangladesh (monsoon, winter fog, summer heat derating). */
 export function getSeasonalAtmosphereFactor({ month, decimalHour }) {
   let factor = 1.0;
   if (SOLAR_ASSUMPTIONS.monsoonMonths.includes(month)) {
@@ -85,6 +94,9 @@ export function getSeasonalAtmosphereFactor({ month, decimalHour }) {
     decimalHour <= SOLAR_ASSUMPTIONS.winterFogEndHour
   ) {
     factor *= SOLAR_ASSUMPTIONS.winterFogFactor;
+  }
+  if (SOLAR_ASSUMPTIONS.summerMonths.includes(month)) {
+    factor *= SOLAR_ASSUMPTIONS.summerTempDeratingFactor;
   }
   return factor;
 }
@@ -113,29 +125,17 @@ function householdLoadKwh({ participantId, solarHour, intervalHours, random }) {
   return round3(clamp(rawKwh, 0, MAX_KWH_PER_READING));
 }
 
-function nextBatterySoc({ participantId, previousBatterySoc, netKwh, random }) {
-  const fallbackSoc = 48 + ((participantId * 17) % 30);
-  const prev =
-    typeof previousBatterySoc === 'number' && Number.isFinite(previousBatterySoc)
-      ? clamp(previousBatterySoc, MIN_BATTERY_SOC, MAX_BATTERY_SOC)
-      : fallbackSoc;
-
-  // Approximate 13.5 kWh home battery adjusted gently per interval (~3.8% per net kWh).
-  const ripple = (random() - 0.5) * 0.8;
-  const deltaPct = netKwh * 3.8 + ripple;
-  return round2(clamp(prev + deltaPct, MIN_BATTERY_SOC, MAX_BATTERY_SOC));
-}
-
 /**
  * Pure physics-inspired generator for a single simulated smart-meter reading (Bangladesh profile).
  *
  * Strictly enforces:
  * - Operators never produce meter readings (403 OPERATOR_NO_METER).
  * - Consumers always generate exactly 0.000 kWh and report null battery SoC.
- * - Uses the reading's actual Asia/Dhaka time (seasonal sunrise/sunset, strictly 0 at night).
- * - Applies monsoon (June–September) and winter morning fog (December–January) factors.
- * - Uses each meter's ratedCapacityKw and NEVER exceeds ratedCapacityKw * intervalHours.
- * - Degraded zones output 55% of nominal generation; weather scales irradiance.
+ * - Uses actual Asia/Dhaka time (seasonal sunrise/sunset, strictly 0 at night).
+ * - Applies monsoon (Jun–Sep), winter fog (Dec–Jan mornings), summer temp derating & inverter efficiency.
+ * - Respects grid-following vs islanded-capable operation during offline events.
+ * - Hard-capped via floor3 so generatedKwh NEVER exceeds ratedCapacityKw * intervalHours.
+ * - Battery SOC uses exact energy balance: SOC_next = SOC + ((η_c * E_ch - E_dis / η_d) / C) * 100.
  */
 export function generateReadingSample({
   participant,
@@ -146,6 +146,8 @@ export function generateReadingSample({
   intervalHours = 1,
   weather = 'sunny',
   previousBatterySoc = null,
+  battery = BATTERY_DEFAULTS,
+  supportsIslanding = false,
   random = Math.random,
 } = {}) {
   if (!participant || (participant.role !== 'prosumer' && participant.role !== 'consumer')) {
@@ -160,26 +162,37 @@ export function generateReadingSample({
   const dhaka = recordedAt ? getDhakaTimeParts(recordedAt) : null;
   const hour = dhaka ? dhaka.hour : normalizeHour(solarHour ?? 12);
   const decimalHour = dhaka ? dhaka.decimalHour : hour;
-  const month = dhaka ? dhaka.month : 3; // equinox clear-sky default when only solarHour is given
+  const month = dhaka ? dhaka.month : 3;
   const dayOfYear = dhaka ? dhaka.dayOfYear : 80;
-  const safeIntervalHours = clamp(Number(intervalHours) || 1, 1 / 3600, 24);
+  const rawDt = Number(intervalHours);
+  const safeIntervalHours = Number.isFinite(rawDt) && rawDt >= 0 ? clamp(rawDt, 0, 24) : 1;
 
   const normalizedWeather = WEATHER_FACTORS[weather] !== undefined ? weather : 'sunny';
   const weatherFactor = WEATHER_FACTORS[normalizedWeather];
   const gridStatus = GRID_STATUS_FACTORS[zone?.gridStatus] !== undefined ? zone.gridStatus : 'online';
-  const gridFactor = GRID_STATUS_FACTORS[gridStatus];
+  // Grid-following inverters drop to 0 when main grid is offline; islanded inverters keep serving local load.
+  const gridFactor =
+    gridStatus === 'offline'
+      ? supportsIslanding || zone?.supportsIslanding === true
+        ? 1.0
+        : 0.0
+      : GRID_STATUS_FACTORS[gridStatus];
   const meterStatus = meter?.meterStatus ?? 'active';
   const meterFactor = meterStatus === 'maintenance' || meterStatus === 'faulty' ? 0 : 1;
 
-  const consumedKwh = householdLoadKwh({
-    participantId,
-    solarHour: hour,
-    intervalHours: safeIntervalHours,
-    random,
-  });
+  const consumedKwh =
+    safeIntervalHours === 0
+      ? 0
+      : householdLoadKwh({
+          participantId,
+          solarHour: hour,
+          intervalHours: safeIntervalHours,
+          random,
+        });
 
   let generatedKwh = 0;
   let batteryStateOfChargePct = null;
+  let batteryStep = null;
 
   if (participant.role === 'prosumer') {
     const ratedKw =
@@ -189,37 +202,47 @@ export function generateReadingSample({
     const maxPossibleKwh = ratedKw * safeIntervalHours;
     const irradiance = solarIrradianceFactor(decimalHour, dayOfYear);
 
-    if (ratedKw > 0 && irradiance > 0 && gridFactor > 0 && meterFactor > 0) {
+    if (ratedKw > 0 && safeIntervalHours > 0 && irradiance > 0 && gridFactor > 0 && meterFactor > 0) {
       const atmosphereFactor = getSeasonalAtmosphereFactor({ month, decimalHour });
       const jitter = 0.94 + random() * 0.12;
       const simulated =
         ratedKw *
         safeIntervalHours *
         SOLAR_ASSUMPTIONS.peakClearSkyOutputRatio *
+        SOLAR_ASSUMPTIONS.inverterEfficiency *
         irradiance *
         atmosphereFactor *
         weatherFactor *
         gridFactor *
         meterFactor *
         jitter;
-      generatedKwh = round3(clamp(Math.min(simulated, maxPossibleKwh), 0, MAX_KWH_PER_READING));
+      generatedKwh = floor3(clamp(Math.min(simulated, maxPossibleKwh), 0, MAX_KWH_PER_READING));
     } else {
       generatedKwh = 0;
     }
 
+    const fallbackSoc = 48 + ((participantId * 17) % 30);
+    const currentSoc =
+      typeof previousBatterySoc === 'number' && Number.isFinite(previousBatterySoc)
+        ? previousBatterySoc
+        : fallbackSoc;
     const netKwh = generatedKwh - consumedKwh;
-    batteryStateOfChargePct = nextBatterySoc({
-      participantId,
-      previousBatterySoc,
-      netKwh,
-      random,
+
+    batteryStep = stepBatterySoc({
+      currentSocPct: currentSoc,
+      desiredChargeKwh: netKwh > 0 ? netKwh : 0,
+      desiredDischargeKwh: netKwh < 0 ? -netKwh : 0,
+      intervalHours: safeIntervalHours,
+      battery,
     });
+    batteryStateOfChargePct = batteryStep.socEndPct;
   }
 
   return {
     generatedKwh,
     consumedKwh,
     batteryStateOfChargePct,
+    batteryStep,
     solarHour: hour,
     intervalHours: safeIntervalHours,
     weather: normalizedWeather,

@@ -25,7 +25,7 @@ describe('GET /api/listings - browsing', () => {
           minPrice: null, maxPrice: null, q: null,
         },
         unit: 'kWh',
-        currency: 'credits',
+        currency: 'BDT',
         actingAs: null,
         dataSource: 'mock',
         isDemoData: true,
@@ -214,7 +214,7 @@ describe('GET /api/listings/:id - details and unavailable listings', () => {
       pricePerKwh: 8.5,
       status: 'open',
     });
-    expect(res.body.meta).toMatchObject({ unit: 'kWh', currency: 'credits', isDemoData: true });
+    expect(res.body.meta).toMatchObject({ unit: 'kWh', currency: 'BDT', isDemoData: true });
   });
 
   it.each([

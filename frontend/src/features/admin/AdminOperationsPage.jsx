@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, credits, formatUtcDateTime, num, toList } from '../../services/liveApi.js';
 import { useSession } from '../../services/session.jsx';
@@ -17,10 +18,21 @@ import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
 
 const METER_BADGE = { active: 'ok', maintenance: 'warn', faulty: 'err' };
 const SEV_BADGE = { low: 'muted', medium: 'warn', high: 'err' };
+const VALID_TABS = new Set(['meters', 'maintenance', 'tariffs', 'certificates']);
 
 export default function AdminOperationsPage() {
   const { actorId, zones, participants } = useSession();
-  const [tab, setTab] = useState('meters');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [tab, setTabState] = useState(VALID_TABS.has(initialTab) ? initialTab : 'meters');
+  const setTab = (next) => {
+    setTabState(next);
+    setSearchParams({ tab: next }, { replace: true });
+  };
+  useEffect(() => {
+    const q = searchParams.get('tab');
+    if (q && VALID_TABS.has(q) && q !== tab) setTabState(q);
+  }, [searchParams, tab]);
 
   // Data
   const [meters, setMeters] = useState([]);
@@ -51,9 +63,11 @@ export default function AdminOperationsPage() {
   const [logType, setLogType] = useState('INSPECTION');
   const [logSeverity, setLogSeverity] = useState('medium');
   const [logNotes, setLogNotes] = useState('');
+  const [logErr, setLogErr] = useState('');
 
   // Edit tariff modal
   const [editingTariff, setEditingTariff] = useState(null);
+  const [tariffErr, setTariffErr] = useState('');
   const [tariffForm, setTariffForm] = useState({
     planName: '',
     minPricePerKwh: '',
@@ -61,6 +75,18 @@ export default function AdminOperationsPage() {
     utilityFeedInRate: '',
     co2FactorKgPerKwh: '',
   });
+
+  useEffect(() => {
+    if (!showLogModal && !editingTariff) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) {
+        setShowLogModal(false);
+        setEditingTariff(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showLogModal, editingTariff, busy]);
 
   // Issue certificate form
   const [certPid, setCertPid] = useState('1');
@@ -128,6 +154,7 @@ export default function AdminOperationsPage() {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
+    setLogErr('');
     setErr('');
     setNote('');
     try {
@@ -147,7 +174,7 @@ export default function AdminOperationsPage() {
       setLogMeterId('');
       await loadAll();
     } catch (e2) {
-      setErr(e2.message);
+      setLogErr(e2.message);
     } finally {
       setBusy(false);
     }
@@ -171,6 +198,7 @@ export default function AdminOperationsPage() {
 
   const openTariffEdit = (t) => {
     setEditingTariff(t);
+    setTariffErr('');
     setTariffForm({
       planName: t.planName,
       minPricePerKwh: String(t.minPricePerKwh),
@@ -184,6 +212,7 @@ export default function AdminOperationsPage() {
     e.preventDefault();
     if (!editingTariff || busy) return;
     setBusy(true);
+    setTariffErr('');
     setErr('');
     setNote('');
     try {
@@ -202,7 +231,7 @@ export default function AdminOperationsPage() {
       setEditingTariff(null);
       await loadAll();
     } catch (e2) {
-      setErr(e2.message);
+      setTariffErr(e2.message);
     } finally {
       setBusy(false);
     }
@@ -453,7 +482,8 @@ export default function AdminOperationsPage() {
           </div>
 
           <div className="tariff-grid">
-            {tariffs.map((t) => (
+            {loading && <p className="loading-bar">Loading tariff plans…</p>}
+            {!loading && tariffs.map((t) => (
               <div key={t.id} className="tariff-card">
                 <div className="cell-top">
                   <span className="badge info">{t.zoneName}</span>
@@ -574,7 +604,8 @@ export default function AdminOperationsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {certs.map((c) => (
+                  {loading && <tr><td colSpan="8" className="loading-bar">Loading carbon certificates…</td></tr>}
+                {!loading && certs.map((c) => (
                     <tr key={c.id}>
                       <td className="mono emerald"><strong>{c.certificateCode}</strong></td>
                       <td>{c.participantName}</td>
@@ -629,7 +660,14 @@ export default function AdminOperationsPage() {
               </div>
               <label>
                 Zone
-                <select value={logZoneId} onChange={(e) => setLogZoneId(e.target.value)} required>
+                <select
+                  value={logZoneId}
+                  onChange={(e) => {
+                    setLogZoneId(e.target.value);
+                    setLogMeterId('');
+                  }}
+                  required
+                >
                   {zones.map((z) => (
                     <option key={z.id} value={z.id}>{z.name}</option>
                   ))}
@@ -639,9 +677,11 @@ export default function AdminOperationsPage() {
                 Smart Meter (optional)
                 <select value={logMeterId} onChange={(e) => setLogMeterId(e.target.value)}>
                   <option value="">Zone-wide event</option>
-                  {meters.map((m) => (
-                    <option key={m.id} value={m.id}>{m.serialNumber} — {m.participantName}</option>
-                  ))}
+                  {meters
+                    .filter((m) => !logZoneId || m.zoneId == null || Number(m.zoneId) === Number(logZoneId))
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>{m.serialNumber} — {m.participantName}</option>
+                    ))}
                 </select>
               </label>
               <label>
@@ -666,6 +706,7 @@ export default function AdminOperationsPage() {
                 Notes
                 <textarea rows={3} maxLength={255} value={logNotes} onChange={(e) => setLogNotes(e.target.value)} required />
               </label>
+              {logErr && <p className="msg-err" role="alert" style={{ margin: 0 }}>{logErr}</p>}
               <div className="modal-actions">
                 <button type="button" className="btn-ghost" onClick={() => setShowLogModal(false)}>Cancel</button>
                 <button type="submit" className="btn-primary" disabled={busy}>
@@ -744,6 +785,7 @@ export default function AdminOperationsPage() {
                   required
                 />
               </label>
+              {tariffErr && <p className="msg-err" role="alert" style={{ margin: 0 }}>{tariffErr}</p>}
               <div className="modal-actions">
                 <button type="button" className="btn-ghost" onClick={() => setEditingTariff(null)}>Cancel</button>
                 <button type="submit" className="btn-primary" disabled={busy}>

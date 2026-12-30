@@ -23,7 +23,11 @@ function setup() {
     get: (id) => request(ctx.app).get(`/api/listings/${id}`),
     total: async () => (await request(ctx.app).get('/api/listings')).body.meta.total,
     capacity: async (id) =>
-      (await request(ctx.app).get(`/api/participants/${id}/listing-capacity`)).body.data,
+      (
+        await request(ctx.app)
+          .get(`/api/participants/${id}/listing-capacity`)
+          .set(H, String(id))
+      ).body.data,
   };
   return api;
 }
@@ -54,7 +58,7 @@ describe('POST /api/listings - creating', () => {
       },
       meta: {
         unit: 'kWh',
-        currency: 'credits',
+        currency: 'BDT',
         actingAs: { id: 1, name: 'P One' },
         dataSource: 'mock',
         isDemoData: true,
@@ -129,7 +133,7 @@ describe('POST /api/listings - creating', () => {
     const api = setup();
     const none = await api.create(valid);
     expect(none.status).toBe(401);
-    expect(none.body.error.code).toBe('DEMO_IDENTITY_REQUIRED');
+    expect(none.body.error.code).toBe('AUTH_TOKEN_REQUIRED');
 
     for (const id of ['abc', '0', '99', '1.5', '1 2']) {
       const bad = await api.create(valid, id);

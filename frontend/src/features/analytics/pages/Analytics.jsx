@@ -250,6 +250,8 @@ export default function Analytics() {
               </div>
             ))}
           </div>
+        ) : err ? (
+          <div className="empty-state"><strong>Trade breakdown unavailable</strong><span>{err}</span></div>
         ) : (
           <div className="loading-bar">Loading trade status breakdown…</div>
         )}

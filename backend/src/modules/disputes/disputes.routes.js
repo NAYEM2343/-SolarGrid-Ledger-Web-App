@@ -222,6 +222,12 @@ export function createDisputesRouter({
         nextStatus = 'resolved_reversed';
       }
 
+      // Guard against concurrent double-resolution overwriting an earlier operator's note.
+      const latest = await operationsRepository.getDisputeById(id);
+      if (!latest || (latest.status !== 'open' && latest.status !== 'under_review')) {
+        throw new AppError(409, 'DISPUTE_ALREADY_RESOLVED', 'This dispute has already been resolved.');
+      }
+
       const updated = await operationsRepository.updateDispute(id, {
         status: nextStatus,
         resolvedBy: req.actor.id,

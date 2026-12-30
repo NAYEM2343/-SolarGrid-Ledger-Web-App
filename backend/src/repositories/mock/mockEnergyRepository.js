@@ -162,6 +162,11 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
       return participant ? { ...participant } : null;
     },
 
+    getZoneSync(id) {
+      const zone = zoneById.get(Number(id));
+      return zone ? { ...zone } : null;
+    },
+
     async listParticipants({ role, zoneId, q } = {}) {
       const needle = q ? q.toLowerCase() : null;
       return participants

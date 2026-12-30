@@ -44,7 +44,9 @@ describe(`Repository Contract Suite (${mode})`, () => {
   it('lists participants including operator Kamal Sarker and exposes wallet balances', async () => {
     const { app, close } = buildTestApp();
     try {
-      const res = await request(app).get('/api/participants');
+      const res = await request(app)
+        .get('/api/participants')
+        .set(DEMO_IDENTITY_HEADER, '10');
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       const operator = res.body.data.find((p) => p.role === 'operator');
@@ -93,7 +95,9 @@ describe(`Repository Contract Suite (${mode})`, () => {
   it('creates an unverified reading, blocks non-operator verification, and lets operator verify to raise surplus', async () => {
     const { app, close } = buildTestApp();
     try {
-      const capBefore = await request(app).get('/api/participants/1/listing-capacity');
+      const capBefore = await request(app)
+        .get('/api/participants/1/listing-capacity')
+        .set(DEMO_IDENTITY_HEADER, '1');
       const beforeSurplus = capBefore.body.data.verifiedSurplusKwh;
 
       const created = await request(app)
@@ -111,7 +115,9 @@ describe(`Repository Contract Suite (${mode})`, () => {
       const readingId = created.body.data.id;
 
       // Unverified reading must NOT change verified surplus yet.
-      const capMid = await request(app).get('/api/participants/1/listing-capacity');
+      const capMid = await request(app)
+        .get('/api/participants/1/listing-capacity')
+        .set(DEMO_IDENTITY_HEADER, '1');
       expect(capMid.body.data.verifiedSurplusKwh).toBe(beforeSurplus);
 
       // Non-operator verify -> 403 OPERATOR_ONLY
@@ -129,7 +135,9 @@ describe(`Repository Contract Suite (${mode})`, () => {
       expect(verified.body.data.verificationStatus).toBe('verified');
       expect(verified.body.data.verifiedBy).toBe(10);
 
-      const capAfter = await request(app).get('/api/participants/1/listing-capacity');
+      const capAfter = await request(app)
+        .get('/api/participants/1/listing-capacity')
+        .set(DEMO_IDENTITY_HEADER, '1');
       expect(capAfter.body.data.verifiedSurplusKwh).toBeCloseTo(beforeSurplus + 15, 3);
 
       // Re-verifying -> 409 ALREADY_VERIFIED
@@ -182,12 +190,12 @@ describe(`Repository Contract Suite (${mode})`, () => {
   it('enforces wallet balance, idempotent replay, append-only reversal, and double-reversal guard', async () => {
     const { app, close } = buildTestApp();
     try {
-      // Mitu Akter (id=9, balance 2.40) cannot buy 1 kWh at 8.50 -> 409 INSUFFICIENT_BALANCE
+      // Mitu (id=9, Agrabad, balance 2.40) tries to buy 1 kWh from same-zone Listing #4 (Agrabad, 6.90) -> 409 INSUFFICIENT_BALANCE
       const broke = await request(app)
         .post('/api/trades')
         .set(DEMO_IDENTITY_HEADER, '9')
         .set('Idempotency-Key', 'contract-broke-001')
-        .send({ listingId: '1', quantityKwh: '1' });
+        .send({ listingId: '4', quantityKwh: '1' });
       expect(broke.status).toBe(409);
       expect(broke.body.error.code).toBe('INSUFFICIENT_BALANCE');
 
@@ -202,7 +210,9 @@ describe(`Repository Contract Suite (${mode})`, () => {
       const tradeId = exec.body.data.trade.tradeId;
 
       // Wallet reconciliation after trade
-      const partsAfter = await request(app).get('/api/participants');
+      const partsAfter = await request(app)
+        .get('/api/participants')
+        .set(DEMO_IDENTITY_HEADER, '10');
       const selinaAfter = partsAfter.body.data.find((p) => p.id === 3);
       const aminaAfter = partsAfter.body.data.find((p) => p.id === 1);
       expect(selinaAfter.walletBalance).toBeCloseTo(89.34, 2);
@@ -252,7 +262,9 @@ describe(`Repository Contract Suite (${mode})`, () => {
       expect(rev2.body.error.code).toBe('ALREADY_REVERSED');
 
       // Wallet reconciliation after reversal
-      const partsRev = await request(app).get('/api/participants');
+      const partsRev = await request(app)
+        .get('/api/participants')
+        .set(DEMO_IDENTITY_HEADER, '10');
       expect(partsRev.body.data.find((p) => p.id === 3).walletBalance).toBeCloseTo(106.34, 2);
       expect(partsRev.body.data.find((p) => p.id === 1).walletBalance).toBeCloseTo(538.75, 2);
 

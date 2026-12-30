@@ -9,7 +9,7 @@ import { createMysqlTradeService } from '../repositories/mysql/mysqlTradeReposit
 import { DEMO_IDENTITY_HEADER } from '../shared/constants.js';
 
 function makeApp() {
-  const config = loadConfig({ NODE_ENV: 'test', DATA_SOURCE: 'mock' });
+  const config = loadConfig({ NODE_ENV: 'test', DATA_SOURCE: 'mock', DEMO_MODE: 'true' });
   const repos = createRepositories(config);
   return {
     app: createApp({
@@ -61,7 +61,9 @@ describe('Auth portal endpoints (/api/auth)', () => {
     expect(userRes.status).toBe(200);
     expect(userRes.body.data.portal).toBe('user');
     expect(userRes.body.data.participant.id).toBe(1);
-    expect(userRes.body.data.participant.accessCode).toBe(amina.accessCode);
+    expect(userRes.body.data.token).toBeTruthy();
+    expect(userRes.body.data.expiresAt).toBeTruthy();
+    expect(userRes.body.data.participant.accessCode).toBeUndefined();
 
     const adminRes = await request(app)
       .post('/api/auth/login')
@@ -80,7 +82,8 @@ describe('Auth portal endpoints (/api/auth)', () => {
       .post('/api/auth/login')
       .send({ participantId: 1, accessCode: 'SG-ZZZZZZ' });
     expect(wrongCodeRes.status).toBe(401);
-    expect(wrongCodeRes.body.error.code).toBe('INVALID_ACCESS_CODE');
+    expect(wrongCodeRes.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect(wrongCodeRes.body.error.message).toBe('Invalid credentials or access code.');
 
     const badRes = await request(app)
       .post('/api/auth/login')

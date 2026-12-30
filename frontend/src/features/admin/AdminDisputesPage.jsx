@@ -14,6 +14,13 @@ const STATUS_TONE = {
   dismissed: 'muted',
 };
 
+const STATUS_LABEL = {
+  open: 'Open',
+  under_review: 'Under Review',
+  resolved_reversed: 'Resolved (Reversed)',
+  dismissed: 'Dismissed',
+};
+
 export default function AdminDisputesPage() {
   const { actorId, zones, refreshSession } = useSession();
   const [rows, setRows] = useState([]);
@@ -26,6 +33,15 @@ export default function AdminDisputesPage() {
   const [target, setTarget] = useState(null); // { dispute, action: 'dismiss' | 'reverse' }
   const [resolutionNote, setResolutionNote] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!target) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) setTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [target, busy]);
 
   const load = useCallback(async () => {
     if (!actorId) return;
@@ -97,6 +113,7 @@ export default function AdminDisputesPage() {
           items={[
             { value: '', label: 'All' },
             { value: 'open', label: 'Open' },
+            { value: 'under_review', label: 'Under Review' },
             { value: 'resolved_reversed', label: 'Reversed' },
             { value: 'dismissed', label: 'Dismissed' },
           ]}
@@ -168,7 +185,7 @@ export default function AdminDisputesPage() {
                         )}
                       </td>
                       <td>
-                        <span className={`badge ${STATUS_TONE[d.status] ?? 'muted'}`}>{d.status}</span>
+                        <span className={`badge ${STATUS_TONE[d.status] ?? 'muted'}`}>{STATUS_LABEL[d.status] ?? d.status}</span>
                         {d.reversalLedgerId && (
                           <div className="field-hint mono">Rev #{d.reversalLedgerId}</div>
                         )}
@@ -242,6 +259,7 @@ export default function AdminDisputesPage() {
                   ? 'Approving appends a linked REVERSAL entry in energy_ledger plus atomic REVERSAL_REFUND (buyer) and REVERSAL_CLAWBACK (seller) wallet_transactions rows.'
                   : 'Dismissing closes the dispute while leaving the settled trade and wallet balances unchanged.'}
               </p>
+              {err && <p className="msg-err" role="alert">{err}</p>}
               <dl className="modal-details">
                 <div className="modal-detail-row">
                   <dt>Ledger Trade</dt>

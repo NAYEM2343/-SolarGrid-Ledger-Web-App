@@ -35,6 +35,7 @@ export default function Ledger() {
   const [disputeTarget, setDisputeTarget] = useState(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeBusy, setDisputeBusy] = useState(false);
+  const [disputeErr, setDisputeErr] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,8 +71,9 @@ export default function Ledger() {
   const submitDispute = async (e) => {
     e.preventDefault();
     if (!disputeTarget || disputeBusy) return;
-    if (!disputeReason.trim()) return setErr('Provide a non-empty reason for the dispute.');
+    if (!disputeReason.trim()) return setDisputeErr('Provide a non-empty reason for the dispute.');
     setDisputeBusy(true);
+    setDisputeErr('');
     setErr('');
     setNote('');
     try {
@@ -81,7 +83,7 @@ export default function Ledger() {
       setDisputeTarget(null);
       setDisputeReason('');
     } catch (e2) {
-      setErr(e2.message);
+      setDisputeErr(e2.message);
     } finally {
       setDisputeBusy(false);
     }
@@ -371,12 +373,25 @@ export default function Ledger() {
                       {isBuyer ? `Bought from ${counterparty}` : `Sold to ${counterparty}`}
                     </div>
                     <div className="ledger-mobile-card__grid mono">
-                      <div>Quantity<strong>{num(t.quantityKwh).toFixed(3)} kWh</strong></div>
-                      <div>Amount<strong>{credits(t.totalCredits ?? t.totalAmount)}</strong></div>
-                      <div>Date<strong>{formatUtcDateTime(t.createdAt)}</strong></div>
-                      <div>Ref<strong>{t.reversesLedgerId ? `Reverses #${t.reversesLedgerId}` : '—'}</strong></div>
+                      <div>Quantity<strong>{num(t.quantityKwh ?? t.quantity_kwh).toFixed(3)} kWh</strong></div>
+                      <div>Amount<strong>{isRev ? 'Refund ' : isBuyer ? '-' : '+'}{credits(t.totalCredits ?? t.totalAmount)}</strong></div>
+                      <div>Date<strong>{formatUtcDateTime(t.createdAt ?? t.created_at)}</strong></div>
+                      <div>Zone<strong>{resolveZone(t)}</strong></div>
                     </div>
                     {t.reason && <p className="small-note">Reason: {t.reason}</p>}
+                    {!isRev && st !== 'reversed' && (
+                      <button
+                        type="button"
+                        className="btn-ghost sm"
+                        onClick={() => {
+                          setDisputeTarget(t);
+                          setDisputeReason('');
+                          setDisputeErr('');
+                        }}
+                      >
+                        Raise Dispute
+                      </button>
+                    )}
                   </article>
                 );
               })}
@@ -406,6 +421,7 @@ export default function Ledger() {
               <p className="modal-desc">
                 Submit a formal dispute for operator review. The ledger entry remains immutable while reviewed.
               </p>
+              {disputeErr && <p className="msg-err" role="alert">{disputeErr}</p>}
               <label>
                 Reason (required, max 255 chars)
                 <textarea

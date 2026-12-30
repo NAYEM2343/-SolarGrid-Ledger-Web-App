@@ -7,8 +7,16 @@ import { buildFixture, makeApp } from './helpers.js';
 const ids = (res) => res.body.data.map((reading) => reading.id);
 
 describe('GET /api/readings', () => {
-  const { app } = makeApp();
-  const list = (query = '') => request(app).get(`/api/readings${query}`);
+  const seed = buildFixture();
+  seed.participants.push({ id: 90, name: 'Grid Op', role: 'operator', zoneId: 1 });
+  const { app } = makeApp({ repository: createMockEnergyRepository({ seed }) });
+  const list = (query = '', as = '90') =>
+    request(app).get(`/api/readings${query}`).set(DEMO_IDENTITY_HEADER, String(as));
+
+  it('blocks unauthenticated and cross-resident reading inspection', async () => {
+    expect((await request(app).get('/api/readings')).status).toBe(401);
+    expect((await list('?participantId=1', 2)).status).toBe(403);
+  });
 
   it('returns the newest readings first with the documented envelope', async () => {
     const res = await list();
@@ -126,7 +134,7 @@ describe('POST /api/readings', () => {
     const { app } = makeApp();
     const res = await request(app).post('/api/readings').send(valid);
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('DEMO_IDENTITY_REQUIRED');
+    expect(res.body.error.code).toBe('AUTH_TOKEN_REQUIRED');
   });
 
   it('creates a reading, deriving zone, net and status on the server', async () => {
@@ -312,7 +320,9 @@ describe('DELETE /api/readings/:id', () => {
       data: { id: 4, deleted: true },
     });
 
-    const listRes = await request(app).get('/api/readings?participantId=3');
+    const listRes = await request(app)
+      .get('/api/readings?participantId=3')
+      .set(DEMO_IDENTITY_HEADER, '3');
     expect(listRes.body.data.map((r) => r.id)).not.toContain(4);
   });
 
@@ -330,7 +340,9 @@ describe('DELETE /api/readings/:id', () => {
       data: { id: 7, deleted: true },
     });
 
-    const listRes = await request(app).get('/api/readings?participantId=4');
+    const listRes = await request(app)
+      .get('/api/readings?participantId=4')
+      .set(DEMO_IDENTITY_HEADER, '6');
     expect(listRes.body.data.map((r) => r.id)).not.toContain(7);
   });
 

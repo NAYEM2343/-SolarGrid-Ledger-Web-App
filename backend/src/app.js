@@ -59,7 +59,7 @@ export function createApp({
     cors({
       origin: config.corsOrigin,
       methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', DEMO_IDENTITY_HEADER, 'Idempotency-Key'],
+      allowedHeaders: ['Content-Type', 'Authorization', DEMO_IDENTITY_HEADER, 'Idempotency-Key'],
       exposedHeaders: ['Idempotency-Replayed'],
     }),
   );
@@ -119,7 +119,11 @@ export function createApp({
     });
   app.locals.simulatorService = simulatorService;
 
-  const identity = createDemoIdentity(repository);
+  const identity = createDemoIdentity(repository, {
+    sessionSecret: config.sessionSecret,
+    allowDemoHeader: config.allowDemoHeader ?? config.nodeEnv === 'test',
+    clock,
+  });
   const listingsController = createListingsController({
     service: createListingsService({
       marketplaceRepository: marketRepo,
@@ -163,6 +167,10 @@ export function createApp({
     tradeService = createTradeService({
       store: tradeStore,
       participants: { get: (id) => repository.getParticipantSync(id) },
+      zones: {
+        get: (id) =>
+          typeof repository.getZoneSync === 'function' ? repository.getZoneSync(id) : null,
+      },
       clock,
     });
   }
@@ -172,7 +180,17 @@ export function createApp({
     isDemoData: repository.isDemoData,
   });
 
-  app.use('/api/auth', createAuthRouter({ energyRepository: repository }));
+  app.use(
+    '/api/auth',
+    createAuthRouter({
+      energyRepository: repository,
+      identity,
+      demoMode: config.demoMode ?? false,
+      sessionSecret: config.sessionSecret,
+      clock,
+      ...(config.authMaxFailedAttempts ? { maxFailedAttempts: config.authMaxFailedAttempts } : {}),
+    }),
+  );
   app.use(
     '/api/admin',
     createAdminRouter({
@@ -185,14 +203,27 @@ export function createApp({
       clock,
     }),
   );
-  app.use('/api/zones', createZonesRouter(zonesController, identity));
+  app.use(
+    '/api/zones',
+    createZonesRouter(zonesController, identity, {
+      energyRepository: repository,
+      operationsRepository,
+    }),
+  );
   app.use('/api/listings', createListingsRouter(listingsController, identity));
   app.use('/api/participants', createParticipantsRouter(participantsController, identity));
   app.use('/api/readings', createReadingsRouter(readingsController, identity));
   app.use('/api/simulator', createSimulatorRouter({ simulatorService, identity }));
   if (operationsRepository) {
     app.use('/api/meters', createMetersRouter({ operationsRepository, identity, clock }));
-    app.use('/api/tariffs', createTariffsRouter({ operationsRepository, identity }));
+    app.use(
+      '/api/tariffs',
+      createTariffsRouter({
+        operationsRepository,
+        identity,
+        tariffLimits: config.tariffLimits ?? null,
+      }),
+    );
     app.use('/api/wallets', createWalletsRouter({ operationsRepository, tradeService, identity }));
     app.use(
       '/api/maintenance',

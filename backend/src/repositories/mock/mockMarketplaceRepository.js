@@ -150,21 +150,33 @@ export function createMockMarketplaceRepository({
         sinceMs = dhakaTodayStartMs - (windowDays - 1) * 86_400_000;
       }
       const surplus = await energyRepository.sumVerifiedSurplusKwh(participantId, { sinceMs });
-      // For committed listings, count all open/filled commitments within the window
-      // (or with createdAt >= sinceMs when windowDays is active).
+      // Prevent double-selling:
+      // - ALL unexpired open listings remain reserved (even if created > windowDays ago!).
+      // - Sold energy from listings created inside the window also stays committed.
       let committed = 0;
+      let reservedOpen = 0;
       for (const listing of listings) {
         if (listing.sellerId !== participantId || listing.id === excludeListingId) continue;
-        if (sinceMs !== null && Date.parse(listing.createdAt) < sinceMs) continue;
-        committed += committedMilli(listing, at);
+        const status = effectiveStatus(listing, at);
+        if (status === 'open') {
+          const openMilli = toMilliKwh(listing.remainingKwh);
+          reservedOpen += openMilli;
+          committed += toMilliKwh(listing.quantityKwh);
+        } else if (sinceMs === null || Date.parse(listing.createdAt) >= sinceMs) {
+          committed += committedMilli(listing, at);
+        }
       }
       const committedKwh = fromMilliKwh(committed);
+      const reservedOpenKwh = fromMilliKwh(reservedOpen);
       return {
         verifiedSurplusKwh: surplus,
+        simulatedAvailableSurplusKwh: surplus,
         committedKwh,
+        reservedOpenKwh,
         availableKwh: Math.max(0, subtractKwh(surplus, committedKwh)),
         windowDays,
         windowStartAt: sinceMs !== null ? new Date(sinceMs).toISOString() : null,
+        isSimulated: true,
       };
     },
 

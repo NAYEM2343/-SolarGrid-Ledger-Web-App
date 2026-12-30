@@ -232,7 +232,9 @@ describe('Automatic background telemetry & read-only /api/simulator/status', () 
     const { app } = createTestApp();
     const sim = app.locals.simulatorService;
 
-    const beforeCap = await request(app).get('/api/participants/1/listing-capacity');
+    const beforeCap = await request(app)
+      .get('/api/participants/1/listing-capacity')
+      .set(DEMO_IDENTITY_HEADER, '1');
     expect(beforeCap.body.data.verifiedSurplusKwh).toBe(15);
 
     const t1 = await sim.runGridTick({ weather: 'sunny', solarHour: 12 });
@@ -247,11 +249,19 @@ describe('Automatic background telemetry & read-only /api/simulator/status', () 
     expect(Date.parse(p1r2.recordedAt)).toBeLessThanOrEqual(FIXED_NOW.getTime());
 
     // Capacity stays 15 while unverified.
-    expect((await request(app).get('/api/participants/1/listing-capacity')).body.data.verifiedSurplusKwh).toBe(15);
+    expect(
+      (
+        await request(app)
+          .get('/api/participants/1/listing-capacity')
+          .set(DEMO_IDENTITY_HEADER, '1')
+      ).body.data.verifiedSurplusKwh,
+    ).toBe(15);
 
     // Operator verification unlocks the surplus.
     await request(app).patch(`/api/readings/${p1r1.id}/verify`).set(DEMO_IDENTITY_HEADER, '10');
-    const afterCap = await request(app).get('/api/participants/1/listing-capacity');
+    const afterCap = await request(app)
+      .get('/api/participants/1/listing-capacity')
+      .set(DEMO_IDENTITY_HEADER, '1');
     expect(afterCap.body.data.verifiedSurplusKwh).toBeCloseTo(15 + p1r1.netKwh, 3);
   });
 });

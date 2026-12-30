@@ -2,10 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BD_SIMULATION_DISCLAIMER,
+  DEFAULT_MAX_PRICE_PER_KWH,
+  DEFAULT_MIN_PRICE_PER_KWH,
   api,
   credits,
+  dhakaInputToUtcIso,
   formatExpiry,
   formatUtcDateTime,
+  isoToDhakaInput,
   makeKey,
   num,
   toList,
@@ -87,6 +91,23 @@ export default function Market() {
   const [err, setErr] = useState('');
   const [zoneTariff, setZoneTariff] = useState(null);
   const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
+
+  useEffect(() => {
+    if (!editing && !pick) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (editing && !editBusy) setEditing(null);
+        else if (pick && !busy) {
+          setPick(null);
+          setQuote(null);
+          setTradeErr('');
+          resetTradeKey();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, editBusy, pick, busy]);
 
   useEffect(() => {
     if (!actorId || !actorZoneId || typeof api.tariffs !== 'function') return undefined;
@@ -220,8 +241,10 @@ export default function Market() {
     if (!Number.isFinite(qtyVal) || qtyVal < 0.001 || qtyVal > 100000) {
       return setErr('Quantity must be between 0.001 and 100,000 kWh (up to 3 decimals).');
     }
-    if (!Number.isFinite(priceVal) || priceVal < 0.01 || priceVal > 1000) {
-      return setErr('Unit price must be between ৳4.63 and ৳17.35 per kWh.');
+    const minAllowed = zoneTariff ? num(zoneTariff.minPricePerKwh) : DEFAULT_MIN_PRICE_PER_KWH;
+    const maxAllowed = zoneTariff ? num(zoneTariff.maxPricePerKwh) : DEFAULT_MAX_PRICE_PER_KWH;
+    if (!Number.isFinite(priceVal) || priceVal < minAllowed || priceVal > maxAllowed) {
+      return setErr(`Unit price must be between ${credits(minAllowed)} and ${credits(maxAllowed)} per kWh.`);
     }
     if (!Number.isFinite(hoursVal) || hoursVal < 1 || hoursVal > 720) {
       return setErr('Validity window must be between 1 and 720 hours (30 days max).');
@@ -265,7 +288,7 @@ export default function Market() {
     setEditing(listing);
     setEditQty(String(num(listing.quantityKwh)));
     setEditPrice(String(num(listing.pricePerKwh)));
-    setEditExpiresAt(String(listing.expiresAt || '').slice(0, 16));
+    setEditExpiresAt(isoToDhakaInput(listing.expiresAt));
     setEditErr('');
   };
 
@@ -277,12 +300,14 @@ export default function Market() {
     if (!Number.isFinite(qtyVal) || qtyVal <= num(editing.soldKwh)) {
       return setEditErr(`Quantity must exceed the ${num(editing.soldKwh).toFixed(3)} kWh already sold.`);
     }
-    if (!Number.isFinite(priceVal) || priceVal < 0.01 || priceVal > 1000) {
-      return setEditErr('Price must be between ৳4.63 and ৳17.35 per kWh.');
+    const minAllowed = zoneTariff ? num(zoneTariff.minPricePerKwh) : DEFAULT_MIN_PRICE_PER_KWH;
+    const maxAllowed = zoneTariff ? num(zoneTariff.maxPricePerKwh) : DEFAULT_MAX_PRICE_PER_KWH;
+    if (!Number.isFinite(priceVal) || priceVal < minAllowed || priceVal > maxAllowed) {
+      return setEditErr(`Price must be between ${credits(minAllowed)} and ${credits(maxAllowed)} per kWh.`);
     }
     const patch = { quantityKwh: qtyVal, pricePerKwh: priceVal };
     if (editExpiresAt) {
-      patch.expiresAt = new Date(`${editExpiresAt}:00Z`).toISOString();
+      patch.expiresAt = dhakaInputToUtcIso(editExpiresAt);
     }
     setEditBusy(true);
     setEditErr('');
@@ -335,7 +360,7 @@ export default function Market() {
             <span className="header-meta-text">
               {meta.total} {status === 'all' ? 'total' : status} {meta.total === 1 ? 'listing' : 'listings'}
             </span>
-            <span className="header-meta-text">All prices quoted server-side in Bangladesh taka (৳, demo money) · {BD_SIMULATION_DISCLAIMER}</span>
+            <span className="header-meta-text">Local microgrid trading only · Cross-microgrid trades are blocked by the backend · Prices in Bangladesh taka (৳, demo money) · {BD_SIMULATION_DISCLAIMER}</span>
           </div>
         </div>
         <MagneticTabs
@@ -453,8 +478,15 @@ export default function Market() {
               const sellerName = l.seller?.name ?? l.sellerName ?? l.seller_name ?? `Seller #${sellerId}`;
               const listingZoneName =
                 l.zone?.name ?? l.zoneName ?? l.zone_name ?? zoneName(l.zone?.id ?? l.zoneId ?? l.zone_id);
+              const listingZoneId = l.zone?.id ?? l.zoneId ?? l.zone_id;
+              const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
+              const isCrossZone =
+                actor?.role !== 'operator' &&
+                actorZoneId != null &&
+                listingZoneId != null &&
+                Number(listingZoneId) !== Number(actorZoneId);
               const isMine = Number(actor?.id) === sellerId;
-              const canBuy = isOpen && !isMine && actor?.role !== 'operator';
+              const canBuy = isOpen && !isMine && !isCrossZone && actor?.role !== 'operator';
               const canEdit = l.actions?.canEdit !== undefined ? Boolean(l.actions.canEdit) : isOpen && isMine;
               const canCancel = l.actions?.canCancel !== undefined ? Boolean(l.actions.canCancel) : isOpen && isMine;
               const badgeTone = st === 'open' ? 'ok' : st === 'filled' ? 'info' : st === 'expired' ? 'warn' : 'muted';
@@ -542,7 +574,11 @@ export default function Market() {
                       )}
                       {!canBuy && !canEdit && !canCancel && (
                         <span className="field-hint">
-                          {isOpen ? 'Active listing' : `Listing ${st}`}
+                          {isOpen && isCrossZone
+                            ? 'Other microgrid (local trade only)'
+                            : isOpen
+                              ? 'Active listing'
+                              : `Listing ${st}`}
                         </span>
                       )}
                     </div>

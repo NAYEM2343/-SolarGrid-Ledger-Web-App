@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import { DEFAULT_INTERCONNECTIONS } from '../../config/bdAssumptions.js';
+import { canTransferEnergy } from '../../microgrid/microgridEngine.js';
 import { toMilliKwh, fromMilliKwh } from '../../shared/energy.js';
-import { valueOf, toCents } from '../../shared/money.js';
+import { valueOf, toPaisa } from '../../shared/money.js';
 import { PRICE_UNIT } from '../../shared/constants.js';
 import { TradeError, tradeErrors as E } from './trade.errors.js';
 
@@ -41,10 +43,13 @@ export function parseQuantity(input) {
 export function createTradeService({
   store,
   participants,
+  zones = null,
+  interconnections = DEFAULT_INTERCONNECTIONS,
   clock = () => new Date(),
   idGen = () => crypto.randomUUID(),
 }) {
   const nameOf = (id) => participants.get(id)?.name ?? id;
+  const zoneStatusOf = (zoneId) => zones?.get?.(zoneId)?.gridStatus ?? 'online';
 
   function evaluate(listing, actor, milli, now) {
     if (!listing) throw E.listingNotFound();
@@ -60,6 +65,29 @@ export function createTradeService({
     if (seller && (seller.isActive === false || seller.isActive === 0)) {
       throw E.listingUnavailable('seller account suspended');
     }
+
+    // Enforce localized microgrid electrical boundary on the backend (cannot be bypassed by frontend).
+    const sellerZoneId = seller?.zoneId ?? listing.zoneId ?? listing.zone?.id ?? null;
+    const buyerZoneId = actor.zoneId ?? participants.get(actor.id)?.zoneId ?? null;
+    if (sellerZoneId !== null && buyerZoneId !== null) {
+      const requestedPowerKw = fromMilliKwh(milli); // 1h reference transfer power check
+      const transfer = canTransferEnergy({
+        fromZoneId: sellerZoneId,
+        toZoneId: buyerZoneId,
+        fromStatus: zoneStatusOf(sellerZoneId),
+        toStatus: zoneStatusOf(buyerZoneId),
+        requestedPowerKw,
+        interconnections,
+      });
+      if (!transfer.allowed) {
+        if (transfer.code === 'MICROGRID_OFFLINE') throw E.microgridOffline(transfer.reason);
+        if (transfer.code === 'INTERCONNECTION_CAPACITY_EXCEEDED') {
+          throw E.interconnectionExceeded(transfer.reason);
+        }
+        throw E.crossZoneNotAllowed(transfer.reason);
+      }
+    }
+
     const remainingMilli = toMilliKwh(listing.remainingKwh);
     if (remainingMilli <= 0) throw E.listingUnavailable('sold out');
     if (milli > remainingMilli) {
@@ -140,7 +168,7 @@ export function createTradeService({
         remainingAfterKwh: fromMilliKwh(remainingMilli - milli),
         buyerBalance: buyerBalance !== null ? buyerBalance : undefined,
         projectedBalance:
-          buyerBalance !== null ? (toCents(buyerBalance) - toCents(totalCredits)) / 100 : undefined,
+          buyerBalance !== null ? (toPaisa(buyerBalance) - toPaisa(totalCredits)) / 100 : undefined,
         quotedAt: now.toISOString(),
         indicative: true,
       };
@@ -163,7 +191,7 @@ export function createTradeService({
       const now = clock();
       const listing = tx.listings.get(listingId);
       const { remainingMilli, quantityKwh, totalCredits } = evaluate(listing, actor, milli, now);
-      const totalCents = toCents(totalCredits);
+      const totalCents = toPaisa(totalCredits);
 
       const iso = now.toISOString();
       const left = fromMilliKwh(remainingMilli - milli);
@@ -191,7 +219,7 @@ export function createTradeService({
         const buyerBal = tx.wallets.get(actor.id);
         const sellerBal = tx.wallets.get(listing.sellerId);
         if (buyerBal !== null) {
-          const buyerCents = toCents(buyerBal);
+          const buyerCents = toPaisa(buyerBal);
           if (buyerCents < totalCents) {
             throw E.insufficientBalance(buyerBal, totalCredits);
           }
@@ -209,7 +237,7 @@ export function createTradeService({
           });
         }
         if (sellerBal !== null) {
-          const sellerCents = toCents(sellerBal);
+          const sellerCents = toPaisa(sellerBal);
           const nextSellerBal = (sellerCents + totalCents) / 100;
           tx.wallets.set(listing.sellerId, nextSellerBal);
           tx.wallets.appendTx?.({
@@ -259,16 +287,17 @@ export function createTradeService({
       if (original.entryType !== 'P2P_TRADE') throw E.notReversible();
       if (tx.ledger.hasReversal(original.id)) throw E.alreadyReversed();
 
-      const totalCents = toCents(original.totalCredits);
+      const totalCents = toPaisa(original.totalCredits);
       const iso = clock().toISOString();
       const reversalId = `led_${idGen()}`;
 
       // Refund buyer and debit seller atomically + append wallet_transactions audit rows.
+      // Energy disposition is explicit: delivered energy is NOT blindly restored to the listing.
       if (tx.wallets) {
         const sellerBal = tx.wallets.get(original.sellerId);
         const buyerBal = tx.wallets.get(original.buyerId);
         if (sellerBal !== null) {
-          const sellerCents = toCents(sellerBal);
+          const sellerCents = toPaisa(sellerBal);
           if (sellerCents < totalCents) {
             throw E.insufficientSellerBalance(sellerBal, original.totalCredits);
           }
@@ -286,7 +315,7 @@ export function createTradeService({
           });
         }
         if (buyerBal !== null) {
-          const buyerCents = toCents(buyerBal);
+          const buyerCents = toPaisa(buyerBal);
           const nextBuyerBal = (buyerCents + totalCents) / 100;
           tx.wallets.set(original.buyerId, nextBuyerBal);
           tx.wallets.appendTx?.({
@@ -319,6 +348,7 @@ export function createTradeService({
         totalCredits: original.totalCredits,
         totalCents,
         unit: PRICE_UNIT,
+        energyDisposition: 'delivered_not_restored',
         status: 'reversal',
         createdAt: iso,
       };
@@ -341,10 +371,23 @@ export function createTradeService({
       throw E.validation('role must be buyer, seller or all.');
     }
     const p = page({ limit, offset });
-    return store.read((tx) => ({
-      trades: tx.trades.list(scopeOf(actor), { role, ...p }).map(tradeView),
-      ...p,
-    }));
+    return store.read((tx) => {
+      const reversedTradeIds = new Set(
+        tx.ledger
+          .all()
+          .filter((e) => e.entryType === 'REVERSAL' && e.reversesLedgerId != null)
+          .map((e) => {
+            const orig = tx.ledger.getEntryById(e.reversesLedgerId);
+            return orig?.tradeId ?? e.tradeId;
+          }),
+      );
+      return {
+        trades: tx.trades
+          .list(scopeOf(actor), { role, ...p })
+          .map((t) => tradeView({ ...t, status: reversedTradeIds.has(t.id) ? 'reversed' : t.status })),
+        ...p,
+      };
+    });
   }
 
   async function getTrade(actor, id) {
@@ -354,7 +397,10 @@ export function createTradeService({
       if (!t || (actor.role !== 'operator' && t.buyerId !== actor.id && t.sellerId !== actor.id)) {
         throw E.tradeNotFound();
       }
-      return tradeView(t);
+      const isReversed = tx.ledger
+        .all()
+        .some((e) => e.entryType === 'REVERSAL' && e.tradeId === t.id);
+      return tradeView({ ...t, status: isReversed ? 'reversed' : t.status });
     });
   }
 

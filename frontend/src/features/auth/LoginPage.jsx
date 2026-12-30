@@ -169,10 +169,12 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { health, zones, isAuthenticated, portal, login, zoneName } = useSession();
+  const { health, zones, isAuthenticated, portal, login, bootError, sessionNotice, zoneName } = useSession();
   const [tab, setTab] = useState('user');
   const [roleFilter, setRoleFilter] = useState('all');
   const [accounts, setAccounts] = useState({ users: [], admins: [] });
+  const [demoEnabled, setDemoEnabled] = useState(true);
+  const [showCode, setShowCode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loginMethod, setLoginMethod] = useState('email');
   const [identifier, setIdentifier] = useState('');
@@ -204,13 +206,18 @@ export default function LoginPage() {
       .authAccounts()
       .then((res) => {
         if (!active) return;
-        setAccounts({
-          users: Array.isArray(res?.users) ? res.users : [],
-          admins: Array.isArray(res?.admins) ? res.admins : [],
-        });
+        const users = Array.isArray(res?.users) ? res.users : [];
+        const admins = Array.isArray(res?.admins) ? res.admins : [];
+        setAccounts({ users, admins });
+        setDemoEnabled(res?.demoMode !== false && (users.length > 0 || admins.length > 0));
       })
       .catch((e) => {
-        if (active) setErr(e.message);
+        if (!active) return;
+        if (e?.status === 403 || e?.code === 'DEMO_MODE_DISABLED' || e?.code === 'FORBIDDEN') {
+          setDemoEnabled(false);
+        } else {
+          setErr(e.message);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -381,16 +388,26 @@ export default function LoginPage() {
 
               <label className="auth-label">
                 <span>Unique access code</span>
-                <input
-                  type="text"
-                  className="access-code"
-                  value={accessCode}
-                  onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. SG-XXXXXX"
-                  autoComplete="off"
-                  spellCheck={false}
-                  required
-                />
+                <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+                  <input
+                    type={showCode ? 'text' : 'password'}
+                    className="access-code"
+                    value={accessCode}
+                    onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. SG-XXXXXX"
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn-ghost sm"
+                    onClick={() => setShowCode((v) => !v)}
+                    aria-label={showCode ? 'Hide access code' : 'Show access code'}
+                  >
+                    {showCode ? 'Hide' : 'Show'}
+                  </button>
+                </div>
               </label>
 
               <button
@@ -412,11 +429,15 @@ export default function LoginPage() {
               </span>
             </form>
 
+            {sessionNotice && <p className="msg-info" role="status">{sessionNotice}</p>}
+            {bootError && <p className="msg-err auth-err" role="alert">Backend offline: {bootError}</p>}
             {err && <p className="msg-err auth-err" role="alert">{err}</p>}
 
-            <div className="auth-divider" role="separator">
-              <span>Quick demo access</span>
-            </div>
+            {demoEnabled && (
+              <>
+                <div className="auth-divider" role="separator">
+                  <span>Quick demo access (classroom simulation)</span>
+                </div>
 
             <AnimatePresence mode="wait">
               {!isAdmin ? (
@@ -525,7 +546,7 @@ export default function LoginPage() {
                           <div className="operator-card__top">
                             <span className="operator-shield">
                               <ShieldCheckIcon size={13} />
-                              GRID OPERATOR
+                              Grid operator
                             </span>
                             <span className="demo-row__arrow" aria-hidden="true">
                               <ArrowRightIcon size={14} />
@@ -538,7 +559,7 @@ export default function LoginPage() {
                             <span className="demo-row__main">
                               <strong>{acc.fullName}</strong>
                               <small className="mono">{acc.email}</small>
-                              <small className="mono">
+                              <small className="access-code">
                                 ID #{acc.id}{acc.accessCode ? ` · ${acc.accessCode}` : ''}
                               </small>
                             </span>
@@ -556,6 +577,8 @@ export default function LoginPage() {
                 </motion.div>
               )}
             </AnimatePresence>
+              </>
+            )}
           </SpotlightCard>
         </section>
       </main>

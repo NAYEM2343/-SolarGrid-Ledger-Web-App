@@ -1,45 +1,120 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
-import { AppError, UnauthorizedError, ValidationError } from '../../shared/errors.js';
+import { AppError, ForbiddenError, UnauthorizedError, ValidationError } from '../../shared/errors.js';
 import { sendSuccess } from '../../shared/httpResponse.js';
 import { generateAccessCode, verifyAccessCode } from './accessCode.js';
+import { issueSessionToken } from './sessionToken.js';
 
-const formatAccount = (p) => ({
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILED_ATTEMPTS = 10;
+
+const publicAccount = (p) => ({
   id: p.id,
   fullName: p.name ?? p.fullName ?? null,
+  name: p.name ?? p.fullName ?? null,
   email: p.email ?? null,
   role: p.role,
   zoneId: p.zoneId,
   walletBalance: p.walletBalance !== undefined ? Number(p.walletBalance) : 0,
   isActive: p.isActive !== undefined ? Boolean(p.isActive) : true,
-  accessCode: generateAccessCode(p),
+});
+
+const demoAccount = (p, includeAccessCode) => ({
+  ...publicAccount(p),
+  ...(includeAccessCode ? { accessCode: generateAccessCode(p) } : {}),
 });
 
 /**
  * Mounted at /api/auth.
- *   GET  /accounts   demo participants grouped into { users, admins } (includes deterministic demo accessCode)
- *   POST /login      portal sign-in by ({ email } or { participantId }) + required { accessCode }
+ *   GET  /accounts   classroom demo list (ONLY when DEMO_MODE=true; 403 otherwise)
+ *   GET  /me         authenticated participant profile from signed session token
+ *   POST /login      verifies identifier + accessCode; returns signed expiring HMAC token (never returns accessCode)
  */
-export function createAuthRouter({ energyRepository }) {
+export function createAuthRouter({
+  energyRepository,
+  identity = null,
+  demoMode = false,
+  sessionSecret = undefined,
+  clock = () => new Date(),
+  maxFailedAttempts = MAX_FAILED_ATTEMPTS,
+  rateWindowMs = RATE_WINDOW_MS,
+}) {
   const router = Router();
+  const failedAttempts = new Map();
+
   const sourceMeta = () => ({
     dataSource: energyRepository.dataSource,
     isDemoData: energyRepository.isDemoData,
+    demoMode: Boolean(demoMode),
   });
+
+  function rateKey(req, identifier) {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    return `${ip}::${String(identifier || '').trim().toLowerCase()}`;
+  }
+
+  function checkRateLimit(key) {
+    const now = clock().getTime();
+    const rec = failedAttempts.get(key);
+    if (!rec) return;
+    if (now - rec.windowStart > rateWindowMs) {
+      failedAttempts.delete(key);
+      return;
+    }
+    if (rec.count >= maxFailedAttempts) {
+      throw new AppError(
+        429,
+        'TOO_MANY_ATTEMPTS',
+        'Too many failed sign-in attempts. Please try again in 15 minutes.',
+      );
+    }
+  }
+
+  function recordFailure(key) {
+    const now = clock().getTime();
+    const rec = failedAttempts.get(key);
+    if (!rec || now - rec.windowStart > rateWindowMs) {
+      failedAttempts.set(key, { count: 1, windowStart: now });
+      return;
+    }
+    rec.count += 1;
+  }
 
   router.get(
     '/accounts',
     asyncHandler(async (_req, res) => {
+      if (!demoMode) {
+        throw new ForbiddenError('Demo account directory is disabled when DEMO_MODE is off.');
+      }
       const participants = await energyRepository.listParticipants();
-      const sorted = [...participants].sort((a, b) => a.id - b.id).map(formatAccount);
+      const sorted = [...participants]
+        .sort((a, b) => a.id - b.id)
+        .map((p) => demoAccount(p, true));
       const admins = sorted.filter((p) => p.role === 'operator');
       const users = sorted.filter((p) => p.role !== 'operator');
       sendSuccess(res, {
-        data: { users, admins },
+        data: { users, admins, demoMode: true },
         meta: { total: sorted.length, ...sourceMeta() },
       });
     }),
   );
+
+  if (identity) {
+    router.get(
+      '/me',
+      identity.required,
+      asyncHandler(async (req, res) => {
+        const portal = req.actor.role === 'operator' ? 'admin' : 'user';
+        sendSuccess(res, {
+          data: {
+            participant: publicAccount(req.actor),
+            portal,
+          },
+          meta: sourceMeta(),
+        });
+      }),
+    );
+  }
 
   router.post(
     '/login',
@@ -68,30 +143,38 @@ export function createAuthRouter({ energyRepository }) {
       }
       if (errors.length > 0) throw new ValidationError(errors);
 
+      const identifier = hasEmail ? String(body.email).trim().toLowerCase() : String(body.participantId).trim();
+      const key = rateKey(req, identifier);
+      checkRateLimit(key);
+
       let participant = null;
       if (hasEmail) {
-        const email = String(body.email).trim().toLowerCase();
-        participant = await energyRepository.getParticipantByEmail(email);
+        participant = await energyRepository.getParticipantByEmail(identifier);
       } else {
-        participant = await energyRepository.getParticipantById(Number(String(body.participantId).trim()));
+        participant = await energyRepository.getParticipantById(Number(identifier));
       }
 
-      if (!participant) {
-        throw new UnauthorizedError('INVALID_CREDENTIALS', 'No account matched the supplied credentials.');
+      if (!participant || !verifyAccessCode(participant, rawCode)) {
+        recordFailure(key);
+        throw new UnauthorizedError('INVALID_CREDENTIALS', 'Invalid credentials or access code.');
       }
 
       if (participant.isActive === false || participant.isActive === 0) {
         throw new AppError(403, 'ACCOUNT_INACTIVE', 'This account has been deactivated by an operator.');
       }
 
-      if (!verifyAccessCode(participant, rawCode)) {
-        throw new UnauthorizedError('INVALID_ACCESS_CODE', 'The access code does not match this account.');
-      }
+      failedAttempts.delete(key);
 
+      const { token, expiresAt } = issueSessionToken(participant, {
+        secret: sessionSecret,
+        nowMs: clock().getTime(),
+      });
       const portal = participant.role === 'operator' ? 'admin' : 'user';
       sendSuccess(res, {
         data: {
-          participant: formatAccount(participant),
+          token,
+          expiresAt,
+          participant: publicAccount(participant),
           portal,
         },
         meta: sourceMeta(),

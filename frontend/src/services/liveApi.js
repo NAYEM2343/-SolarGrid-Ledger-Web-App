@@ -67,6 +67,21 @@ export function nowDhakaInput(now = new Date()) {
 // Legacy alias kept for compatibility.
 export const nowUtcInput = nowDhakaInput;
 
+let activeAuthToken = null;
+export function setAuthToken(token) {
+  activeAuthToken = typeof token === 'string' && token.trim() ? token.trim() : null;
+}
+export function getAuthToken() {
+  return activeAuthToken;
+}
+
+export function isoToDhakaInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return nowDhakaInput(d);
+}
+
 /** Converts a datetime-local string entered in Dhaka time (+06:00) to a UTC ISO string. */
 export function dhakaInputToUtcIso(localValue) {
   if (!localValue) return '';
@@ -107,7 +122,7 @@ export function formatExpiry(iso, nowMs = Date.now()) {
 export function formatHealthStatus(health) {
   const src = health?.dataSource;
   if (src === 'mysql') return { label: 'MySQL Live', tone: 'ok' };
-  if (src === 'mock') return { label: '', tone: 'ok' };
+  if (src === 'mock') return { label: 'Simulated (Mock)', tone: 'warn' };
   if (src === 'checking') return { label: 'Checking…', tone: 'muted' };
   return { label: 'Offline', tone: 'err' };
 }
@@ -124,7 +139,11 @@ export async function request(
   }
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (actorId) headers['X-Demo-Participant-Id'] = String(actorId);
+  if (activeAuthToken) {
+    headers.Authorization = `Bearer ${activeAuthToken}`;
+  } else if (actorId) {
+    headers['X-Demo-Participant-Id'] = String(actorId);
+  }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
   const res = await fetch(url, {
@@ -182,9 +201,12 @@ export const api = {
     return { ...(data || {}), dataSource, isDemoData: meta?.isDemoData };
   },
   authAccounts: () => request('/api/auth/accounts'),
+  authMe: () => request('/api/auth/me'),
   login: (body) => request('/api/auth/login', { method: 'POST', body }),
   adminOverview: (actorId) => request('/api/admin/overview', { actorId }),
   zones: () => request('/api/zones'),
+  zoneInterconnections: () => request('/api/zones/interconnections'),
+  zoneEnergyBalance: (id, query) => request(`/api/zones/${encodeURIComponent(id)}/energy-balance`, { query }),
   zoneSummary: (query) => request('/api/zones/summary', { query }),
   updateZoneStatus: (id, gridStatus, actorId) =>
     request(`/api/zones/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { gridStatus }, actorId }),

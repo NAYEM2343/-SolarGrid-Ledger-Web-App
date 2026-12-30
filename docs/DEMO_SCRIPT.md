@@ -1,19 +1,68 @@
-# SolarGrid Ledger — University Demo Script (6–9 Minutes)
+# SolarGrid Ledger — 5-Minute University Demonstration Script
 
-1. **Dual-Portal Sign-In & Global Theme (`/login`, 30s):** Show the **Day / Night** theme switch in the top-right corner, Resident Portal vs Admin Console tabs, live topology card, `SC` demo credit balances, and **Email / Gmail or User ID + `SG-XXXXXX` access code** login. Sign in as **Amina Rahman (`#1`, Prosumer)**.
-2. **Resident Dashboard (`/user/dashboard`, 45s):** Point out verified-only KPIs (`Generated`, `Consumed`, `Net Surplus`, `CO₂ Offset Est.`), the **`Smart Meter · Auto-Syncing`** badge (automatic background telemetry entering as `unverified` — no manual simulator panels), the assigned **`smart_meters`** & **`tariff_plans`** strip, and the **`Street`** graphic's **Day / Night** sky toggle (`0%` visual solar curve at night).
-3. **Meter Reading Submission (45s):** Submit a manual reading (`step="0.001"` kWh, `step="0.01"` battery SoC %). It starts as `unverified` and does **not** alter verified surplus KPIs. Point out the confirmation dialog on deleting an unverified row.
-4. **P2P Marketplace & Atomic Trade (`/user/marketplace`, 90s):**
-   - Filter by zone, price, available kWh, and sort order (`price_asc`, `quantity_desc`, `expiry_soonest`).
-   - Point out listing #8 showing **`expired`** (derived from `expiresAt`).
-   - Edit an open listing owned by Amina (`PATCH /api/listings/:id`), showing zone tariff bounds (`SC/kWh`).
-   - Click **Preview Trade** on another prosumer's listing to view the server quote (`SC`), current balance, projected balance, and remaining stock after purchase. Execute the trade (idempotency key preserved on retry).
-5. **Personal Immutable Ledger, Wallet Statement & Disputes (`/user/ledger` & `/user/disputes`, 45s):** Switch across **Energy Ledger**, **Wallet Statement**, and **Unified Activity** (`UNION` demo). Highlight zero edit/delete controls on ledger rows, raise/withdraw an open dispute (`DELETE /api/disputes/:id` demo vs append-only ledger), and inspect `/user/disputes`.
-6. **Resident Environmental Impact (`/user/impact`, 25s):** Show verified generation share, `0.45 kg CO₂ / kWh` estimate by zone, and issued **`carbon_certificates`**.
-7. **Switch to Admin Console (`/login` → Kamal Sarker `#10`, 30s):** Show the Operator **`Overview`** (`/admin/overview`) with `Smart-Meter Feed · Live`, 4 grouped KPI panels (*Grid Health*, *Energy*, *Marketplace*, *Audit*), and 4 operations KPI cards (*Active Smart Meters*, *Open Maintenance*, *Open Disputes*, *Carbon Certificates*).
-8. **Verify Meter Readings (`/admin/verifications`, 35s):** Show live unverified readings arriving from automatic telemetry, filter by zone/participant, approve Amina's reading, and mention `ConfirmDialog` on `Reject / Delete`.
-9. **Operations & Certificates (`/admin/operations`, 45s):** Show **Smart Meters** (`DISTINCT` inverter model dropdown + status switch auto-logging maintenance), **Maintenance Logs**, **Tariff Plans**, and **Carbon Certificates** (issue + `GROUP BY ... HAVING` zone threshold filter).
-10. **Disputes & Append-Only Audit Ledger (`/admin/disputes` & `/admin/ledger`, 45s):** Dismiss or approve-and-reverse a dispute; demonstrate **Reverse** on `/admin/ledger` requiring an audit reason while preserving the original `P2P_TRADE` row permanently.
-11. **Zone & Account Controls + Create User (`/admin/directory`, 40s):** Change a zone status (with confirmation), click **Add user** to create a resident (`POST /api/participants`), show the **post-creation credentials card** (`User ID` + `SG-XXXXXX` code + copy buttons), and demonstrate confirmed suspend/restore (`403 ACCOUNT_INACTIVE` enforcement).
-12. **Analytics & Live `groupBy` Charts (`/admin/analytics`, 40s):** Toggle `Daily` → `Weekly` → `Monthly` and filter by zone to update responsive SVG charts (*Generation vs Consumption*, *Trading Volume*, *Completed vs Reversed Trades*, *Zone Comparison*, and hashed *Participant Contribution Ranking* `P-XXXXXX`).
-13. **Database Architecture & MySQL 8.4 Handoff (45s):** Walk through the 1+10 table architecture ([`docs/ER_DIAGRAM.md`](ER_DIAGRAM.md), [`docs/DATABASE_10_TABLE_CONTRACT.md`](DATABASE_10_TABLE_CONTRACT.md)), SQL rubric mapping ([`docs/CSE384_SQL_REQUIREMENTS_MATRIX.md`](CSE384_SQL_REQUIREMENTS_MATRIX.md)), and 5-member split ([`docs/TEAM_DATABASE_CONTRIBUTIONS.md`](TEAM_DATABASE_CONTRIBUTIONS.md)). Clearly note that **live MySQL 8.4 execution was not run in this workspace** and the 6 expanded tables remain pending group MySQL integration.
+**Course:** CSE 384 Database Design Lab  
+**Mode:** `DATA_SOURCE=mock` (set `DEMO_MODE=true` and `SESSION_SECRET` in `backend/.env` for classroom Quick Demo Access)  
+**Currency & Time:** Bangladesh taka (`৳`, demo money) · `Asia/Dhaka` (`UTC+06:00`, labelled "Dhaka time")  
+**Disclaimer:** All zones, smart meters, weather curves, balances, and P2P trades are course simulation data, not a live Bangladesh utility integration.
+
+---
+
+## Preparation (Before Presenting)
+1. Start backend (`cd backend; npm run dev` → `http://localhost:5000`).
+2. Start frontend (`cd frontend; npm run dev` → `http://localhost:5173`).
+3. Open `/login` in a clean browser tab (Day theme is great for projectors).
+
+---
+
+## Step 1 (0:00–0:45) — Three Separate Microgrids
+- Sign in as **Grid Operator (`Kamal Sarker`, `#10`)** using `DEMO_MODE=true` Quick Demo Access (or email + `SG-XXXXXX` code).
+- Open **Overview (`/admin/overview`)**.
+- Point out:
+  - **Three independent sample microgrids:** `Mirpur (Dhaka)`, `Dhanmondi (Dhaka)`, and `Agrabad (Chattogram)`.
+  - Scroll to **Interconnections (electrical boundaries)** — show all 3 corridors are **`Isolated (disabled)`**.
+  - Explain why: electricity on one distribution feeder cannot magically flow across cities without an explicit, capacity-limited interconnection.
+
+## Step 2 (0:45–1:30) — Local Rooftop Solar Generation & Energy Balance
+- Scroll up to **Separate microgrid energy balances**.
+- Point out the conserved equation for each zone (in `kWh`, distinct from power in `kW`):
+  - **Sources:** `Local solar generation + Main grid import + Battery discharge`
+  - **Sinks:** `Served local consumption + Battery charge + Simulated export + Distribution losses + Curtailed energy`
+  - Show the green **`Balanced (0.000 residual)`** badge and battery usable capacity (`kWh`) / SoC (`%`).
+- Mention the physics model: `rated_capacity_kw × interval_hours` hard cap (`floor3` rounding), Dhaka seasonal sunrise/sunset (0 kWh at night), monsoon (Jun–Sep) and winter fog attenuation, summer temperature derating, and inverter efficiency.
+
+## Step 3 (1:30–2:15) — Same-Zone Resident-to-Resident Trade
+- Sign out and sign in as **Selina Begum (`#3`, Mirpur, prosumer/buyer)**.
+- Open **Market (`/user/marketplace`)**.
+- Show **Listing #1** (Amina Rahman, `Mirpur`, `৳8.50/kWh`).
+- Click **Preview Trade**, enter `2` kWh:
+  - Point out the **server-derived quote** (`৳17.00` in integer paisa), current balance, projected balance, and `Idempotency-Key` safety note.
+- Click **Confirm Atomic Trade**.
+- Show the updated wallet balance and remaining listing kWh refreshing immediately.
+
+## Step 4 (2:15–3:00) — Rejected Cross-Microgrid Trade
+- Still signed in as **Selina Begum (`Mirpur`)**, inspect a listing from **Dhanmondi** or **Agrabad** on `/user/marketplace`.
+- Point out the UI blocks the button with **`Other microgrid (local trade only)`**.
+- Explain (or optionally send via Postman/`curl` using Selina's Bearer token) that even a manipulated `POST /api/trades` request targeting Listing #4 (`Agrabad`) is rejected server-side with **`409 CROSS_ZONE_TRADE_NOT_ALLOWED`**.
+
+## Step 5 (3:00–3:45) — Wallet & Immutable Energy-Ledger Separation
+- Open **My Wallet (`/user/ledger`)**.
+- Compare the three tabs:
+  - **Energy Ledger (`energy_ledger`):** energy traded in `kWh` + linked append-only `REVERSAL` rows (no Edit/Delete buttons).
+  - **Wallet Statement (`wallet_transactions`):** money in `BDT` (`৳`, demo money) reconciling strictly with `opening_balance + transactions = current_balance`.
+  - **Unified Activity:** paginated chronological merge across both sources without truncation caps.
+- Note that wallet balance (`৳`) is **never** used as a substitute for sellable electricity (`kWh`), and rolling 7-day surplus subtracts **all** unexpired open listings to prevent double-selling.
+
+## Step 6 (3:45–4:25) — Operator Monitoring & Supply/Demand Controls
+- Sign back in as **Kamal Sarker (`#10`, Operator)**.
+- Visit:
+  - **Verifications (`/admin/verifications`):** approve an unverified auto-telemetry reading to show how verified-only surplus updates.
+  - **Operations (`/admin/operations?tab=tariffs` & `?tab=certificates`):** show `৳4.63–৳17.35/kWh` price bounds, `0.620 kg/kWh` CO₂ factor (demo assumption), and non-overlapping Dhaka-time carbon certificates disclosing `eligibleDisplacedGridKwh` while preserving historical `0.450` certificates.
+  - **Analytics (`/admin/analytics`):** show Dhaka-time daily/weekly/monthly charts and hashed aliases (`P-XXXXXX`).
+
+## Step 7 (4:25–5:00) — Microgrid Outage / Degraded Scenario
+- Open **Directory (`/admin/directory`)**.
+- Change **Agrabad** (or **Dhanmondi**) to **`degraded`** or **`offline`**, confirm the dialog.
+- Return to **Overview (`/admin/overview`)** and inspect that zone's energy balance card:
+  - **`degraded`:** transfer cap drops to `55%` of normal import/export limit.
+  - **`offline` (islanded):** main grid import/export drops to `0.000 kW`; islanding-capable local solar & battery serve local loads, and any shortfall appears honestly as **`Unmet demand (load shedding)`**.
+- Restore the zone back to **`online`** after demonstrating.

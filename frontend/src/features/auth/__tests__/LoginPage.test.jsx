@@ -53,7 +53,7 @@ describe('LoginPage', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Admin Console' }));
     expect(await screen.findByText('Kamal Sarker')).toBeInTheDocument();
-    expect(screen.getByText('GRID OPERATOR')).toBeInTheDocument();
+    expect(screen.getByText('Grid operator')).toBeInTheDocument();
     expect(screen.getByText(/ID #10 · SG-OPS789/)).toBeInTheDocument();
   });
 

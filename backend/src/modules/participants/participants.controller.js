@@ -6,7 +6,7 @@ import { parseCreateParticipantBody, parseParticipantsQuery } from './participan
 export function createParticipantsController(service) {
   return {
     async list(req, res) {
-      sendSuccess(res, await service.list(parseParticipantsQuery(req.query)));
+      sendSuccess(res, await service.list(parseParticipantsQuery(req.query), req.actor ?? null));
     },
     async create(req, res) {
       const payload = parseCreateParticipantBody(req.body);
@@ -15,7 +15,7 @@ export function createParticipantsController(service) {
     async listingCapacity(req, res) {
       const { value, error } = parseIdParam(req.params.id);
       if (error) throw new ValidationError([error]);
-      sendSuccess(res, await service.getListingCapacity(value));
+      sendSuccess(res, await service.getListingCapacity(value, req.actor ?? null));
     },
     async updateStatus(req, res) {
       const { value: id, error } = parseIdParam(req.params.id);

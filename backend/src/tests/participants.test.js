@@ -1,11 +1,18 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { DEMO_IDENTITY_HEADER } from '../shared/constants.js';
 import { makeMarketApp } from './marketHelpers.js';
 
 const { app } = makeMarketApp();
-const list = (query = '') => request(app).get(`/api/participants${query}`);
+const list = (query = '', as = '1') =>
+  request(app).get(`/api/participants${query}`).set(DEMO_IDENTITY_HEADER, String(as));
 
 describe('GET /api/participants', () => {
+  it('requires authentication', async () => {
+    const anon = await request(app).get('/api/participants');
+    expect(anon.status).toBe(401);
+  });
+
   it('lists participants alphabetically with zone context', async () => {
     const res = await list();
     expect(res.status).toBe(200);
@@ -52,7 +59,15 @@ describe('GET /api/participants', () => {
 });
 
 describe('GET /api/participants/:id/listing-capacity', () => {
-  const capacity = (id) => request(app).get(`/api/participants/${id}/listing-capacity`);
+  const capacity = (id, as = id) =>
+    request(app)
+      .get(`/api/participants/${id}/listing-capacity`)
+      .set(DEMO_IDENTITY_HEADER, String(as === 'abc' ? 1 : as));
+
+  it('blocks a resident from inspecting another resident capacity', async () => {
+    const res = await capacity(1, 2);
+    expect(res.status).toBe(403);
+  });
 
   it('reports surplus, committed and available energy from server data', async () => {
     const res = await capacity(1);
@@ -63,6 +78,9 @@ describe('GET /api/participants/:id/listing-capacity', () => {
         participantId: 1, role: 'prosumer', verifiedSurplusKwh: 13.375, committedKwh: 11,
         availableKwh: 2.375, canCreateListing: true, windowDays: 7,
         windowStartAt: '2026-12-12T18:00:00.000Z',
+        simulatedAvailableSurplusKwh: 13.375,
+        reservedOpenKwh: 6,
+        isSimulated: true,
       },
       meta: { unit: 'kWh', dataSource: 'mock', isDemoData: true },
     });
@@ -77,7 +95,29 @@ describe('GET /api/participants/:id/listing-capacity', () => {
   });
 
   it('returns 404 for an unknown participant and 400 for a bad id', async () => {
-    expect((await capacity(99)).status).toBe(404);
+    const seed = {
+      ...((await import('./helpers.js')).buildFixture()),
+      participants: [
+        ...(await import('./helpers.js')).buildFixture().participants,
+        { id: 90, name: 'Op Test', role: 'operator', zoneId: 1 },
+      ],
+    };
+    const { createMockEnergyRepository } = await import('../repositories/mock/mockEnergyRepository.js');
+    const { createMockMarketplaceRepository } = await import('../repositories/mock/mockMarketplaceRepository.js');
+    const { createApp } = await import('../app.js');
+    const { NOW } = await import('./marketHelpers.js');
+    const energy = createMockEnergyRepository({ seed });
+    const opApp = createApp({
+      repository: energy,
+      marketplaceRepository: createMockMarketplaceRepository({ energyRepository: energy, now: NOW }),
+      config: { corsOrigin: ['http://localhost:5173'], nodeEnv: 'test' },
+      clock: () => NOW,
+      logger: { error() {} },
+    });
+    const opMissing = await request(opApp)
+      .get('/api/participants/99/listing-capacity')
+      .set(DEMO_IDENTITY_HEADER, '90');
+    expect(opMissing.status).toBe(404);
     expect((await capacity('abc')).status).toBe(400);
   });
 });

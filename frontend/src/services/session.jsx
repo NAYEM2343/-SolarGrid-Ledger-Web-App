@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, toList } from './liveApi.js';
+import { api, setAuthToken, toList } from './liveApi.js';
 
 const STORAGE_KEY = 'sg_session';
 
@@ -8,8 +8,17 @@ function readStoredSession() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && Number(parsed.actorId) > 0 && (parsed.portal === 'user' || parsed.portal === 'admin')) {
-      return { actorId: Number(parsed.actorId), portal: parsed.portal };
+    if (
+      parsed &&
+      Number(parsed.actorId) > 0 &&
+      (parsed.portal === 'user' || parsed.portal === 'admin')
+    ) {
+      return {
+        actorId: Number(parsed.actorId),
+        portal: parsed.portal,
+        token: typeof parsed.token === 'string' && parsed.token ? parsed.token : null,
+        expiresAt: typeof parsed.expiresAt === 'string' ? parsed.expiresAt : null,
+      };
     }
   } catch {
     // Ignore storage errors or invalid JSON.
@@ -24,11 +33,25 @@ function writeStoredSession(session) {
       localStorage.removeItem('sg_actor_id');
     } else {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-      localStorage.setItem('sg_actor_id', String(session.actorId));
     }
   } catch {
     // Ignore storage errors in restricted browsers/tests.
   }
+}
+
+async function fetchAllParticipants() {
+  const limit = 100;
+  let page = 1;
+  let all = [];
+  while (page <= 20) {
+    const res = await api.participants({ page, limit }, { includeMeta: true });
+    const items = toList(res?.data ?? res);
+    all = all.concat(items.map((p) => ({ ...p, zoneId: p.zoneId ?? p.zone?.id ?? null })));
+    const totalPages = Number(res?.meta?.totalPages ?? 1);
+    if (page >= totalPages || items.length < limit) break;
+    page += 1;
+  }
+  return all;
 }
 
 export const SessionContext = createContext();
@@ -36,46 +59,77 @@ const SessionCtx = SessionContext;
 export const useSession = () => useContext(SessionCtx);
 
 export function SessionProvider({ children }) {
-  const [stored] = useState(() => readStoredSession());
+  const [initial] = useState(() => {
+    const s = readStoredSession();
+    if (s?.token) setAuthToken(s.token);
+    return s;
+  });
+
   const [health, setHealth] = useState({ status: 'checking', dataSource: 'checking' });
   const [participants, setParticipants] = useState([]);
   const [zones, setZones] = useState([]);
-  const [actorId, setActorId] = useState(stored?.actorId ?? null);
-  const [portal, setPortal] = useState(stored?.portal ?? null);
+  const [actorId, setActorId] = useState(initial?.actorId ?? null);
+  const [portal, setPortal] = useState(initial?.portal ?? null);
+  const [token, setToken] = useState(initial?.token ?? null);
+  const [sessionParticipant, setSessionParticipant] = useState(null);
   const [capacity, setCapacity] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [bootError, setBootError] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
+
+  const clearSession = useCallback((notice = '') => {
+    setAuthToken(null);
+    setToken(null);
+    setActorId(null);
+    setPortal(null);
+    setSessionParticipant(null);
+    setCapacity(null);
+    writeStoredSession(null);
+    if (notice) setSessionNotice(notice);
+  }, []);
 
   const refreshSession = useCallback(async () => {
     try {
-      const [h, pRes, zRes] = await Promise.all([
+      const [h, zRes] = await Promise.all([
         api.health().catch(() => ({ status: 'offline', dataSource: 'offline' })),
-        api.participants({ limit: 100 }),
         api.zones(),
       ]);
-      const pList = toList(pRes).map((p) => ({
-        ...p,
-        zoneId: p.zoneId ?? p.zone?.id ?? null,
-      }));
       setHealth(h || { status: 'ok', dataSource: 'mock' });
-      setParticipants(pList);
       setZones(toList(zRes));
       setBootError('');
 
-      if (actorId !== null) {
-        const match = pList.find((p) => Number(p.id) === Number(actorId));
-        if (!match || match.isActive === false) {
-          setActorId(null);
-          setPortal(null);
-          setCapacity(null);
-          writeStoredSession(null);
-        } else {
-          const derivedPortal = match.role === 'operator' ? 'admin' : 'user';
-          if (derivedPortal !== portal) {
+      if (token) {
+        try {
+          const [me, pList] = await Promise.all([
+            api.authMe(),
+            fetchAllParticipants(),
+          ]);
+          const meParticipant = me?.participant;
+          if (!meParticipant || meParticipant.isActive === false) {
+            setParticipants([]);
+            clearSession('Your account has been suspended or is no longer active.');
+          } else {
+            const derivedPortal = meParticipant.role === 'operator' ? 'admin' : 'user';
+            setParticipants(pList);
+            setSessionParticipant({
+              ...meParticipant,
+              name: meParticipant.name ?? meParticipant.fullName,
+              zoneId: meParticipant.zoneId ?? meParticipant.zone?.id ?? null,
+            });
+            setActorId(Number(meParticipant.id));
             setPortal(derivedPortal);
-            writeStoredSession({ actorId: Number(match.id), portal: derivedPortal });
+          }
+        } catch (err) {
+          if (err?.status === 401 || err?.status === 403) {
+            setParticipants([]);
+            clearSession(err.message || 'Your session has expired. Please sign in again.');
           }
         }
+      } else if (actorId !== null) {
+        clearSession('Please sign in again to start a verified session.');
+        setParticipants([]);
+      } else {
+        setParticipants([]);
       }
     } catch (e) {
       setBootError(e.message);
@@ -83,7 +137,7 @@ export function SessionProvider({ children }) {
     } finally {
       setAuthReady(true);
     }
-  }, [actorId, portal]);
+  }, [actorId, token, clearSession]);
 
   const refreshCapacity = useCallback(
     async (id = actorId) => {
@@ -100,9 +154,11 @@ export function SessionProvider({ children }) {
     [actorId],
   );
 
+  // Boot once on mount (prevents double-fetch on login & unnecessary fetch on logout).
   useEffect(() => {
     refreshSession();
-  }, [refreshSession]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
@@ -114,20 +170,32 @@ export function SessionProvider({ children }) {
     async (credentials) => {
       const res = await api.login(credentials);
       const nextParticipant = res?.participant;
+      const nextToken = res?.token ?? null;
+      const nextExpiresAt = res?.expiresAt ?? null;
       const nextPortal = res?.portal || (nextParticipant?.role === 'operator' ? 'admin' : 'user');
       if (!nextParticipant?.id) {
         throw new Error('Login did not return a valid participant account.');
       }
       const nextId = Number(nextParticipant.id);
+      setAuthToken(nextToken);
+      setToken(nextToken);
       setActorId(nextId);
       setPortal(nextPortal);
-      writeStoredSession({ actorId: nextId, portal: nextPortal });
+      setSessionParticipant({
+        ...nextParticipant,
+        name: nextParticipant.name ?? nextParticipant.fullName,
+        zoneId: nextParticipant.zoneId ?? nextParticipant.zone?.id ?? null,
+      });
+      setSessionNotice('');
+      writeStoredSession({
+        actorId: nextId,
+        portal: nextPortal,
+        token: nextToken,
+        expiresAt: nextExpiresAt,
+      });
 
-      // Refresh directory & capacity immediately so top bar balances and zones stay fresh.
       await Promise.all([
-        api.participants({ limit: 100 })
-          .then((r) => setParticipants(toList(r).map((p) => ({ ...p, zoneId: p.zoneId ?? p.zone?.id ?? null }))))
-          .catch(() => {}),
+        fetchAllParticipants().then(setParticipants).catch(() => {}),
         api.zones().then((r) => setZones(toList(r))).catch(() => {}),
         refreshCapacity(nextId),
       ]);
@@ -138,13 +206,14 @@ export function SessionProvider({ children }) {
   );
 
   const logout = useCallback(() => {
-    setActorId(null);
-    setPortal(null);
-    setCapacity(null);
-    writeStoredSession(null);
-  }, []);
+    setParticipants([]);
+    clearSession('');
+  }, [clearSession]);
 
-  const actor = actorId ? participants.find((p) => Number(p.id) === Number(actorId)) || null : null;
+  const actor =
+    (actorId ? participants.find((p) => Number(p.id) === Number(actorId)) : null) ||
+    sessionParticipant ||
+    null;
   const isAuthenticated = Boolean(actor && portal && actor.isActive !== false);
   const zoneName = (id) => {
     if (id === null || id === undefined || id === '') return 'Unknown zone';
@@ -161,10 +230,12 @@ export function SessionProvider({ children }) {
         setActorId,
         actor,
         portal,
+        token,
         isAuthenticated,
         authReady,
         capacity,
         bootError,
+        sessionNotice,
         login,
         logout,
         refreshSession,

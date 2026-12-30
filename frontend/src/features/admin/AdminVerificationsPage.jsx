@@ -271,7 +271,7 @@ export default function AdminVerificationsPage() {
                     </tr>
                   );
                 })}
-              {!loading && !filtered.length && (
+              {!loading && !err && !filtered.length && (
                 <tr>
                   <td colSpan="10">
                     <div className="empty-state">

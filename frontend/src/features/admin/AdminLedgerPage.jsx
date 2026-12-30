@@ -27,9 +27,19 @@ export default function AdminLedgerPage() {
 
   const [revTarget, setRevTarget] = useState(null);
   const [reason, setReason] = useState('');
+  const [revErr, setRevErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+
+  useEffect(() => {
+    if (!revTarget) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) setRevTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [revTarget, busy]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,8 +67,9 @@ export default function AdminLedgerPage() {
   const submitReverse = async (e) => {
     e.preventDefault();
     if (!revTarget || busy) return;
-    if (!reason.trim()) return setErr('Provide a non-empty audit reason for the reversal.');
+    if (!reason.trim()) return setRevErr('Provide a non-empty audit reason for the reversal.');
     setBusy(true);
+    setRevErr('');
     setErr('');
     setNote('');
     try {
@@ -69,7 +80,7 @@ export default function AdminLedgerPage() {
       setReason('');
       await Promise.all([load(), refreshSession()]);
     } catch (e2) {
-      setErr(e2.message);
+      setRevErr(e2.message);
     } finally {
       setBusy(false);
     }
@@ -93,7 +104,7 @@ export default function AdminLedgerPage() {
               Append-Only
             </span>
             <span className="header-meta-text">
-              {total} total entries · Original rows are immutable; reversals append linked REVERSAL records.
+              {total} total entries · Original rows are immutable; reversals append linked REVERSAL records. Type filter applies to the current page.
             </span>
           </div>
         </div>
@@ -308,6 +319,7 @@ export default function AdminLedgerPage() {
                   required
                 />
               </label>
+              {revErr && <p className="msg-err" role="alert" style={{ margin: 0 }}>{revErr}</p>}
               <div className="modal-actions">
                 <button type="button" className="btn-ghost" onClick={() => setRevTarget(null)} disabled={busy}>
                   Cancel

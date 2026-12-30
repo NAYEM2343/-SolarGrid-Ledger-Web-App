@@ -124,7 +124,9 @@ describe('POST /api/participants', () => {
     });
 
     // Appears in GET /api/participants (still omitting email).
-    const listRes = await request(app).get('/api/participants?q=Nadia');
+    const listRes = await request(app)
+      .get('/api/participants?q=Nadia')
+      .set(DEMO_IDENTITY_HEADER, '10');
     expect(listRes.status).toBe(200);
     expect(listRes.body.data).toHaveLength(1);
     expect(listRes.body.data[0].name).toBe('Nadia Islam');

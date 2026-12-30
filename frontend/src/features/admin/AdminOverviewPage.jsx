@@ -6,12 +6,15 @@ import { ArrowRightIcon } from '../../components/common/AppIcons.jsx';
 import BlurText from '../../components/motion/BlurText.jsx';
 import CountUp from '../../components/motion/CountUp.jsx';
 import SpotlightCard from '../../components/motion/SpotlightCard.jsx';
+import MicrogridBalancePanel from '../../components/data-display/MicrogridBalancePanel.jsx';
 import Street from '../../components/data-display/Street.jsx';
 
 export default function AdminOverviewPage() {
   const { actorId, zones } = useSession();
   const [overview, setOverview] = useState(null);
   const [summaries, setSummaries] = useState([]);
+  const [zoneBalances, setZoneBalances] = useState([]);
+  const [interconnections, setInterconnections] = useState([]);
   const [feedStatus, setFeedStatus] = useState(null);
   const [hour, setHour] = useState(12);
   const [loading, setLoading] = useState(true);
@@ -37,12 +40,22 @@ export default function AdminOverviewPage() {
       setOverview(ov);
       setSummaries(toList(sRes?.zones ? sRes.zones : sRes));
       setErr('');
+      if (typeof api.zoneInterconnections === 'function') {
+        void api.zoneInterconnections()
+          .then((icRes) => setInterconnections(toList(icRes)))
+          .catch(() => {});
+      }
+      if (typeof api.zoneEnergyBalance === 'function' && zones.length > 0) {
+        void Promise.all(
+          zones.map((z) => api.zoneEnergyBalance(z.id, { intervalHours: 24 }).catch(() => null)),
+        ).then((balances) => setZoneBalances(balances.filter(Boolean)));
+      }
     } catch (e) {
       if (!silent) setErr(e.message);
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [actorId]);
+  }, [actorId, zones]);
 
   useEffect(() => {
     load();
@@ -227,26 +240,26 @@ export default function AdminOverviewPage() {
           <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
             <span className="kpi-label">Active Smart Meters</span>
             <div className="kpi-val cyan mono"><CountUp value={num(overview.activeSmartMeters)} decimals={0} /></div>
-            <Link to="/admin/operations" className="field-hint cyan" style={{ textDecoration: 'none' }}>Manage meters →</Link>
+            <Link to="/admin/operations?tab=meters" className="field-hint cyan" style={{ textDecoration: 'none' }}>Manage meters</Link>
           </SpotlightCard>
           <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--amber) 12%, transparent)">
             <span className="kpi-label">Open Maintenance</span>
             <div className={`kpi-val mono ${num(overview.openMaintenanceLogs) > 0 ? 'amber' : 'emerald'}`}>
               <CountUp value={num(overview.openMaintenanceLogs)} decimals={0} />
             </div>
-            <Link to="/admin/operations" className="field-hint cyan" style={{ textDecoration: 'none' }}>View logs →</Link>
+            <Link to="/admin/operations?tab=maintenance" className="field-hint cyan" style={{ textDecoration: 'none' }}>View logs</Link>
           </SpotlightCard>
           <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--rose) 12%, transparent)">
             <span className="kpi-label">Open Disputes</span>
             <div className={`kpi-val mono ${num(overview.openDisputes) > 0 ? 'rose' : 'emerald'}`}>
               <CountUp value={num(overview.openDisputes)} decimals={0} />
             </div>
-            <Link to="/admin/disputes" className="field-hint cyan" style={{ textDecoration: 'none' }}>Resolve disputes →</Link>
+            <Link to="/admin/disputes" className="field-hint cyan" style={{ textDecoration: 'none' }}>Resolve disputes</Link>
           </SpotlightCard>
           <SpotlightCard className="kpi-card" spotlightColor="color-mix(in srgb, var(--emerald) 12%, transparent)">
             <span className="kpi-label">Carbon Certificates</span>
             <div className="kpi-val emerald mono"><CountUp value={num(overview.issuedCertificates)} decimals={0} /></div>
-            <Link to="/admin/operations" className="field-hint cyan" style={{ textDecoration: 'none' }}>Issue certificates →</Link>
+            <Link to="/admin/operations?tab=certificates" className="field-hint cyan" style={{ textDecoration: 'none' }}>Issue certificates</Link>
           </SpotlightCard>
         </section>
       )}
@@ -254,6 +267,58 @@ export default function AdminOverviewPage() {
       <SpotlightCard className="street-panel" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <Street hour={hour} onHourChange={setHour} zones={zones} summaries={summaries} />
       </SpotlightCard>
+
+      {zoneBalances.length > 0 && (
+        <section className="page-stack" aria-label="Separate microgrid energy balances">
+          <h2>Separate microgrid energy balances</h2>
+          <p className="field-hint">
+            Each demonstration microgrid is balanced independently; electricity is not pooled across zones.
+          </p>
+          {zoneBalances.map((zb) => (
+            <MicrogridBalancePanel key={zb.zoneId} summary={zb} compact />
+          ))}
+        </section>
+      )}
+
+      {interconnections.length > 0 && (
+        <SpotlightCard className="section-card">
+          <div className="section-head">
+            <h2>Interconnections (electrical boundaries)</h2>
+            <span className="badge warn">
+              {interconnections.filter((ic) => ic.enabled).length} / {interconnections.length} enabled
+            </span>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <caption className="sr-only">Microgrid interconnection status</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Corridor</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="num">Max Transfer (kW)</th>
+                  <th scope="col" className="num">Line Loss</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {interconnections.map((ic) => (
+                  <tr key={ic.id}>
+                    <td><strong>{ic.label || `${ic.fromZoneId} ↔ ${ic.toZoneId}`}</strong></td>
+                    <td>
+                      <span className={`badge ${ic.enabled ? 'ok' : 'err'}`}>
+                        {ic.enabled ? 'Enabled' : 'Isolated (disabled)'}
+                      </span>
+                    </td>
+                    <td className="mono num">{num(ic.capacityKw).toFixed(1)} kW</td>
+                    <td className="mono num">{(num(ic.lossRate) * 100).toFixed(1)}%</td>
+                    <td className="muted-text">{ic.note || 'Cross-zone trading blocked by backend.'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SpotlightCard>
+      )}
 
       <div className="quick-links-grid">
         <Link to="/admin/verifications" className="quick-link-card">

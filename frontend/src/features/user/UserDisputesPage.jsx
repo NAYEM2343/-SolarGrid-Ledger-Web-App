@@ -86,6 +86,7 @@ export default function UserDisputesPage() {
           items={[
             { value: '', label: 'All' },
             { value: 'open', label: 'Open' },
+            { value: 'under_review', label: 'Under Review' },
             { value: 'resolved_reversed', label: 'Reversed' },
             { value: 'dismissed', label: 'Dismissed' },
           ]}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  BD_SIMULATION_DISCLAIMER,
   CO2_FACTOR_KG_PER_KWH,
   api,
   credits,
@@ -53,9 +54,14 @@ export default function UserImpactPage() {
   const actorZoneName = actor?.zone?.name ?? zoneName(actorZoneId);
   const myGen = myReadings.reduce((a, r) => a + num(r.generatedKwh), 0);
   const myCo2 = myGen * CO2_FACTOR_KG_PER_KWH;
+  const thirtyDaysAgoMs = Date.now() - 30 * 86_400_000;
+  const my30DayGen = myReadings
+    .filter((r) => Date.parse(r.recordedAt ?? r.recorded_at) >= thirtyDaysAgoMs)
+    .reduce((a, r) => a + num(r.generatedKwh), 0);
   const gridGen = zoneRows.reduce((a, z) => a + num(z.generatedKwh), 0);
   const gridCo2 = gridGen * CO2_FACTOR_KG_PER_KWH;
-  const sharePct = gridGen > 0 ? (myGen / gridGen) * 100 : 0;
+  // Match numerator and denominator to the same 30-day window so sharePct cannot exceed 100%.
+  const sharePct = gridGen > 0 ? Math.min(100, (my30DayGen / gridGen) * 100) : 0;
   const topZoneGen = Math.max(1, ...zoneRows.map((z) => num(z.generatedKwh)));
 
   return (
@@ -68,7 +74,7 @@ export default function UserImpactPage() {
               {actor ? `${actor.name} · ${actorZoneName}` : 'Resident Portal'}
             </span>
             <span className="header-meta-text">
-              All figures use verified readings only · CO₂ offset is an estimate ({CO2_FACTOR_KG_PER_KWH.toFixed(2)} kg / kWh)
+              All figures use verified readings only · CO₂ offset is an estimate ({CO2_FACTOR_KG_PER_KWH.toFixed(2)} kg / kWh, demo assumption; issued certificates preserve their original factor) · {BD_SIMULATION_DISCLAIMER}
             </span>
           </div>
         </div>
@@ -82,7 +88,9 @@ export default function UserImpactPage() {
             <span className="kpi-label">My CO₂ Offset (Est.)</span>
             <span className="kpi-icon is-emerald"><LeafIcon size={16} /></span>
           </div>
-          <div className="kpi-val emerald"><CountUp value={myCo2} decimals={1} suffix=" kg" /></div>
+          <div className="kpi-val emerald">
+            {err ? '—' : <CountUp value={myCo2} decimals={1} suffix=" kg" />}
+          </div>
           <span className="kpi-sub">All {myReadings.length} verified readings</span>
         </SpotlightCard>
 

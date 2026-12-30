@@ -78,8 +78,8 @@ html, body {
   min-height: 100%;
   -webkit-font-smoothing: antialiased;
 }
-::selection { background: color-mix(in srgb, var(--amber) 30%, transparent); color: #fff; }
-.admin-frame ::selection, .theme-admin ::selection { background: color-mix(in srgb, var(--cyan) 28%, transparent); color: #fff; }
+::selection { background: #1f4e8c; color: #ffffff; }
+.admin-frame ::selection, .theme-admin ::selection { background: #1750b5; color: #ffffff; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .admin-frame :focus-visible, .theme-admin :focus-visible { outline-color: var(--cyan); }
 a { text-underline-offset: 3px; }
@@ -967,6 +967,28 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
 .nav-bar > .dock-nav { width: 100%; gap: 1.75rem; border-top: 1px solid color-mix(in srgb, var(--bar-text) 22%, transparent); }
 .nav-bar > .dock-nav .dock-link { padding: 0.65rem 0 0.5rem; border-bottom-width: 4px; }
 
+.microgrid-specs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.microgrid-specs > div {
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 0.2rem;
+}
+.microgrid-specs span { font-size: 0.8125rem; color: var(--muted); }
+.microgrid-specs strong { font-size: 0.9375rem; font-weight: 600; color: var(--text); }
+@media (max-width: 900px) {
+  .microgrid-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .microgrid-specs { grid-template-columns: 1fr; }
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .bento-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1063,9 +1085,13 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
   .seg-tabs:not(.seg-tabs--full) .seg-tab { flex: 1 1 0; }
 }
 
-/* Phones: show who the reading belongs to beside the buttons */
+@media (max-width: 480px) {
+  .bento-kpis { grid-template-columns: 1fr; }
+}
+
+/* Phones: keep Recorded (Dhaka time) visible; hide only numeric ID column */
 @media (max-width: 640px) {
-  .verify-table tr > :nth-child(-n+2) { display: none; }
+  .verify-table tr > :nth-child(1) { display: none; }
 }
 
 /* Phase 1 Typography: inherit font on form controls, monospace strictly for access codes, keep SVG text >= 13px on mobile */

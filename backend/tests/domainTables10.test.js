@@ -35,7 +35,9 @@ afterEach(() => {
 describe('10 counted domain tables (mock mode + login intact)', () => {
   it('reconciles seeded wallet_transactions balanceAfterSc with every resident walletBalance', async () => {
     const { app } = createFullMockApp();
-    const partsRes = await request(app).get('/api/participants?limit=50');
+    const partsRes = await request(app)
+      .get('/api/participants?limit=50')
+      .set(DEMO_IDENTITY_HEADER, '10');
     const residents = partsRes.body.data.filter((p) => p.role !== 'operator');
     expect(residents).toHaveLength(9);
 
@@ -80,13 +82,15 @@ describe('10 counted domain tables (mock mode + login intact)', () => {
     // Resident scoped to own meter unless viewing own zone.
     const selfMeter = await request(app).get('/api/meters').set(DEMO_IDENTITY_HEADER, '1');
     expect(selfMeter.body.data).toHaveLength(1);
-    expect(selfMeter.body.data[0].serialNumber).toBe('SM-RIV-001');
+    expect(selfMeter.body.data[0].serialNumber).toBe('SM-MIR-001');
 
     const crossBlock = await request(app).get('/api/meters?participantId=2').set(DEMO_IDENTITY_HEADER, '1');
     expect(crossBlock.status).toBe(403);
 
     // Seeded & newly created readings carry meterId.
-    const seededReading = await request(app).get('/api/readings?participantId=1&limit=1');
+    const seededReading = await request(app)
+      .get('/api/readings?participantId=1&limit=1')
+      .set(DEMO_IDENTITY_HEADER, '1');
     expect(seededReading.body.data[0].meterId).toBe(1);
 
     const newReading = await request(app)

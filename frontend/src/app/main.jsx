@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { SessionProvider, useSession } from '../services/session.jsx';
 import ProtectedRoute from '../components/auth/ProtectedRoute.jsx';
@@ -21,6 +21,31 @@ import Ledger from '../features/ledger/pages/Ledger.jsx';
 import Analytics from '../features/analytics/pages/Analytics.jsx';
 import '../styles/app.css';
 
+const PAGE_TITLES = {
+  '/login': 'Sign in',
+  '/user/dashboard': 'My Home',
+  '/user/marketplace': 'Marketplace',
+  '/user/ledger': 'My Wallet',
+  '/user/disputes': 'Disputes',
+  '/user/impact': 'Carbon Impact',
+  '/admin/overview': 'Operator Overview',
+  '/admin/verifications': 'Verifications',
+  '/admin/operations': 'Operations',
+  '/admin/disputes': 'Disputes',
+  '/admin/ledger': 'Audit Ledger',
+  '/admin/directory': 'Directory',
+  '/admin/analytics': 'Analytics',
+};
+
+function RouteTitleManager() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const label = PAGE_TITLES[pathname];
+    document.title = label ? `${label} | SolarGrid Ledger` : 'SolarGrid Ledger';
+  }, [pathname]);
+  return null;
+}
+
 function SmartHomeRedirect() {
   const { authReady, isAuthenticated, portal } = useSession();
   if (!authReady) return null;
@@ -30,6 +55,8 @@ function SmartHomeRedirect() {
 
 function AppRoutes() {
   return (
+    <>
+    <RouteTitleManager />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 
@@ -69,6 +96,7 @@ function AppRoutes() {
       <Route path="/analytics/reports" element={<Navigate to="/admin/analytics" replace />} />
       <Route path="*" element={<SmartHomeRedirect />} />
     </Routes>
+    </>
   );
 }
 

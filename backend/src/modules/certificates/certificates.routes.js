@@ -1,3 +1,4 @@
+import { BD_UTC_OFFSET_MS } from '../../config/bdAssumptions.js';
 import { Router } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { requireRole } from '../../middleware/requireRole.js';
@@ -77,7 +78,16 @@ export function createCertificatesRouter({
       }
 
       const items = await operationsRepository.listCertificates({ zoneId, participantId });
-      sendSuccess(res, { data: items, meta: { count: items.length, ...sourceMeta() } });
+      sendSuccess(res, {
+        data: items,
+        meta: {
+          count: items.length,
+          eligibilityBasis:
+            'Historical certificates preserve their originally recorded verifiedGeneratedKwh and co2FactorKgPerKwh; new certificates disclose simulated eligible displaced grid energy (demo assumption).',
+          isSimulatedAssumption: true,
+          ...sourceMeta(),
+        },
+      });
     }),
   );
 
@@ -90,7 +100,13 @@ export function createCertificatesRouter({
         throw new ValidationError([{ field: 'body', message: 'Request body must be a JSON object.' }]);
       }
 
-      const participantId = Number(req.body.participantId);
+      const rawPid = req.body.participantId;
+      const participantId =
+        typeof rawPid === 'number' && Number.isSafeInteger(rawPid) && rawPid >= 1
+          ? rawPid
+          : typeof rawPid === 'string' && /^[1-9]\d*$/.test(rawPid.trim()) && Number.isSafeInteger(Number(rawPid.trim()))
+            ? Number(rawPid.trim())
+            : NaN;
       const periodStart = normalizePeriodBound(req.body.periodStart, false);
       const periodEnd = normalizePeriodBound(req.body.periodEnd, true);
 
@@ -98,14 +114,18 @@ export function createCertificatesRouter({
       if (!Number.isSafeInteger(participantId) || participantId < 1) {
         errors.push({ field: 'participantId', message: 'Must be a positive integer.' });
       }
-      if (!periodStart) errors.push({ field: 'periodStart', message: 'Must be a valid UTC date or ISO timestamp.' });
-      if (!periodEnd) errors.push({ field: 'periodEnd', message: 'Must be a valid UTC date or ISO timestamp.' });
+      if (!periodStart) errors.push({ field: 'periodStart', message: 'Must be a valid Dhaka/ISO date or timestamp.' });
+      if (!periodEnd) errors.push({ field: 'periodEnd', message: 'Must be a valid Dhaka/ISO date or timestamp.' });
       if (periodStart && periodEnd && Date.parse(periodEnd) < Date.parse(periodStart)) {
         errors.push({ field: 'periodEnd', message: 'periodEnd must not precede periodStart.' });
       }
-      // A certificate vouches for generation that has happened, so the period cannot run past today (UTC).
-      if (periodEnd && periodEnd.slice(0, 10) > clock().toISOString().slice(0, 10)) {
-        errors.push({ field: 'periodEnd', message: 'periodEnd cannot be in the future.' });
+      // Compare against today in Asia/Dhaka (UTC+06:00).
+      const dhakaToday = new Date(clock().getTime() + BD_UTC_OFFSET_MS).toISOString().slice(0, 10);
+      const endDhakaDay = periodEnd
+        ? new Date(Date.parse(periodEnd) + BD_UTC_OFFSET_MS).toISOString().slice(0, 10)
+        : null;
+      if (endDhakaDay && endDhakaDay > dhakaToday) {
+        errors.push({ field: 'periodEnd', message: 'periodEnd cannot be in the future (Dhaka time).' });
       }
       if (errors.length > 0) throw new ValidationError(errors);
 
@@ -144,9 +164,16 @@ export function createCertificatesRouter({
         throw new AppError(
           409,
           'NO_VERIFIED_GENERATION',
-          'No verified solar generation was found for this participant in the selected UTC period.',
+          'No verified solar generation was found for this participant in the selected period (Dhaka time).',
         );
       }
+
+      // Course simulation assumption: verified solar generation is treated as eligible
+      // displaced grid energy net of assumed distribution losses (no curtailment logged).
+      const distributionLossRate = 0.04;
+      const eligibleDisplacedGridKwh = fromMilliKwh(
+        Math.floor(genMilli * (1 - distributionLossRate)),
+      );
 
       const issued = await operationsRepository.insertCertificate({
         participantId,
@@ -160,7 +187,19 @@ export function createCertificatesRouter({
         issuedAt: clock().toISOString(),
       });
 
-      sendSuccess(res, { data: issued, meta: sourceMeta() }, 201);
+      sendSuccess(
+        res,
+        {
+          data: {
+            ...issued,
+            eligibleDisplacedGridKwh,
+            eligibilityBasis: 'verified_generated_net_of_assumed_loss',
+            isSimulatedAssumption: true,
+          },
+          meta: { ...sourceMeta(), isSimulatedAssumption: true, timeZone: 'Asia/Dhaka' },
+        },
+        201,
+      );
     }),
   );
 

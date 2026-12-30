@@ -10,4 +10,5 @@ Two themes share one layout, chosen in the header (`Day` / `Night`) and saved in
   - Case & tracking: sentence case, no all caps, no custom letter spacing.
   - Numbers: `font-variant-numeric: tabular-nums` everywhere.
 - **Shape:** 3 to 6px corners, ruled dividers, no gradients, glows or entrance animations.
+- **Brand mark:** `frontend/public/favicon.svg` — pitched rooftop solar panel with one lit yellow cell (`#F2B705`), legible at 16px, paired with per-route page titles (`<Page> | SolarGrid Ledger`).
 - **Color meaning:** green is verified or online, amber is pending or degraded, red is errors, offline and reversals. All text meets WCAG AA contrast in both Day and Night themes.
