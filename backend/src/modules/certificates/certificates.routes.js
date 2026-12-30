@@ -103,6 +103,10 @@ export function createCertificatesRouter({
       if (periodStart && periodEnd && Date.parse(periodEnd) < Date.parse(periodStart)) {
         errors.push({ field: 'periodEnd', message: 'periodEnd must not precede periodStart.' });
       }
+      // A certificate vouches for generation that has happened, so the period cannot run past today (UTC).
+      if (periodEnd && periodEnd.slice(0, 10) > clock().toISOString().slice(0, 10)) {
+        errors.push({ field: 'periodEnd', message: 'periodEnd cannot be in the future.' });
+      }
       if (errors.length > 0) throw new ValidationError(errors);
 
       const participant = await energyRepository.getParticipantById(participantId);

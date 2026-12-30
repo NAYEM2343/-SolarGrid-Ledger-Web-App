@@ -201,7 +201,7 @@ export default function AdminVerificationsPage() {
 
         <p className="table-scroll-hint">Swipe horizontally to view all columns.</p>
         <div className="table-scroll">
-          <table>
+          <table className="verify-table">
             <caption className="sr-only">Pending unverified meter readings</caption>
             <thead>
               <tr>

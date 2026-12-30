@@ -1045,3 +1045,24 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
   .identity-box { margin-left: 0; gap: 0.6rem; }
   .nav-bar > .dock-nav.is-open { gap: 0.3rem; }
 }
+
+/* Row actions stay on screen while wide tables scroll sideways */
+.table-scroll td.actions-cell { display: table-cell; white-space: nowrap; }
+.table-scroll td.actions-cell > * + * { margin-left: 0.4rem; }
+.table-scroll table:has(td.actions-cell) tr > :last-child { position: sticky; right: 0; background: var(--surface); border-left: 1px solid var(--border); }
+
+@media (max-width: 640px) {
+  .table-scroll td.actions-cell > * { display: flex; width: 100%; justify-content: center; }
+  .table-scroll td.actions-cell > * + * { margin: 0.4rem 0 0; }
+  .bento-kpis { grid-template-columns: 1fr 1fr; }
+  .bento-kpis .kpi-val { font-size: 1.45rem; }
+  .street-wrap { grid-template-columns: minmax(0, 1fr); overflow-x: auto; }
+  .street-svg { min-width: 600px; }
+  .seg-tabs:not(.seg-tabs--full) { display: flex; width: 100%; }
+  .seg-tabs:not(.seg-tabs--full) .seg-tab { flex: 1 1 0; }
+}
+
+/* Phones: show who the reading belongs to beside the buttons */
+@media (max-width: 640px) {
+  .verify-table tr > :nth-child(-n+2) { display: none; }
+}
