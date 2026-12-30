@@ -26,7 +26,7 @@ Copy-Item .env.example .env
 npm install
 npm run dev
 ```
-*(In `backend/.env.example`: `DATA_SOURCE=mock`, `DEMO_MODE=true` for classroom Quick Demo Access, `SESSION_SECRET=...`, `ACCESS_CODE_SALT=...`, `AUTO_TELEMETRY_ENABLED=true`. In code, `DEMO_MODE` defaults to **`false`**, and `NODE_ENV=production` refuses startup if `SESSION_SECRET` or `ACCESS_CODE_SALT` is missing or a placeholder.)*
+*(In `backend/.env.example`: `DATA_SOURCE=mock`, `DEMO_MODE=true` for classroom Quick Demo Login, `SESSION_SECRET=...`, `ACCESS_CODE_SALT=...`, `AUTO_TELEMETRY_ENABLED=true`. Even without creating `.env`, `DEMO_MODE` defaults to `true` in `development` so downloading the GitHub ZIP on another PC immediately shows **2 one-click demo logins** — **Demo User** (`Amina Rahman`, `#1`, Mirpur) and **Demo Admin** (`Kamal Sarker`, `#10`, Mirpur). In `production` and `test`, `DEMO_MODE` defaults to **`false`**, and `NODE_ENV=production` refuses startup if `SESSION_SECRET` or `ACCESS_CODE_SALT` is missing or a placeholder.)*
 
 ### 2. Frontend (`http://localhost:5173`)
 ```powershell
@@ -44,7 +44,7 @@ npm run dev
 
 - **`POST /api/auth/login`:** Accepts `{ email }` or `{ participantId }` plus `{ accessCode }`. Returns an **HMAC-SHA256 signed expiring Bearer token** (`token`, `expiresAt`, default 8h TTL) plus `{ participant, portal }`. Never returns `accessCode`.
 - **Rate limiting & anti-enumeration:** Failed logins are rate-limited (`10` failures / `15 min` → `429 TOO_MANY_ATTEMPTS`) with a single generic error (`401 INVALID_CREDENTIALS`, `"Invalid credentials or access code."`).
-- **`DEMO_MODE` gating:** `GET /api/auth/accounts` returns `403` when `DEMO_MODE=false`. Quick Demo Access appears in `/login` only when `DEMO_MODE=true`.
+- **`DEMO_MODE` gating:** `GET /api/auth/accounts` returns `403` when `DEMO_MODE=false` (default in `production` and `test`). In local `development`, it enables 2 prominent one-click demo logins (**Demo User** and **Demo Admin**) plus a collapsible list of extra test residents.
 - **Header restriction:** `X-Demo-Participant-Id` is accepted **only** when `NODE_ENV=test` (strictly disabled in development/production).
 - **Protected personal routes:** `/api/auth/me`, `/api/participants` (strips other residents' wallet balances for non-operators), `/api/participants/:id/listing-capacity`, `/api/readings`, `/api/wallets/*`, `/api/trades/*`, `/api/ledger/*`, `/api/disputes/*`, `/api/certificates/*`, and `/api/analytics/participants` enforce Bearer auth, active account checks (`403 ACCOUNT_INACTIVE`), and role/ownership scoping.
 

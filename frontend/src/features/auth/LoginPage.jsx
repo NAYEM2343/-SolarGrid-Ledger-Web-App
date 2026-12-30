@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { BD_SIMULATION_DISCLAIMER, api, credits, formatHealthStatus, num } from '../../services/liveApi.js';
 import { useSession } from '../../services/session.jsx';
 import {
@@ -264,6 +264,17 @@ export default function LoginPage() {
 
   const isAdmin = tab === 'admin';
 
+  const primaryDemoUser = useMemo(
+    () => accounts.users.find((u) => u.isActive !== false && u.role === 'prosumer')
+      ?? accounts.users.find((u) => u.isActive !== false)
+      ?? accounts.users[0]
+      ?? null,
+    [accounts.users],
+  );
+  const primaryDemoAdmin = useMemo(
+    () => accounts.admins.find((a) => a.isActive !== false) ?? accounts.admins[0] ?? null,
+    [accounts.admins],
+  );
   const prosumerCount = useMemo(
     () => accounts.users.filter((u) => u.role === 'prosumer').length,
     [accounts.users],
@@ -436,147 +447,150 @@ export default function LoginPage() {
             {demoEnabled && (
               <>
                 <div className="auth-divider" role="separator">
-                  <span>Quick demo access (classroom simulation)</span>
+                  <span>Quick demo login (classroom simulation)</span>
                 </div>
 
-            <AnimatePresence mode="wait">
-              {!isAdmin ? (
-                <motion.div
-                  key="resident-list"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.16 }}
-                  className="demo-panel"
-                >
-                  <div className="role-chips" role="group" aria-label="Filter resident accounts">
+                <div className="demo-quick-pair" aria-label="One-click demo logins">
+                  {loading && <p className="demo-list__empty">Loading demo accounts…</p>}
+                  {!loading && primaryDemoUser && (
                     <button
                       type="button"
-                      className={`role-chip ${roleFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setRoleFilter('all')}
+                      disabled={busy || primaryDemoUser.isActive === false}
+                      onClick={() => signIn({ participantId: primaryDemoUser.id, accessCode: primaryDemoUser.accessCode })}
+                      className={`demo-row ${primaryDemoUser.isActive === false ? 'is-inactive' : ''}`}
+                      data-testid="demo-login-user"
                     >
-                      All ({accounts.users.length})
+                      <span className="demo-avatar is-prosumer" aria-hidden="true">
+                        {getInitials(primaryDemoUser.fullName)}
+                      </span>
+                      <span className="demo-row__main">
+                        <strong>Demo User · {primaryDemoUser.fullName}</strong>
+                        <small className="mono">
+                          #{primaryDemoUser.id}{primaryDemoUser.accessCode ? ` · ${primaryDemoUser.accessCode}` : ''} · {zones.length ? zoneName(primaryDemoUser.zoneId) : `Zone #${primaryDemoUser.zoneId}`}
+                        </small>
+                      </span>
+                      <span className="demo-role-pill is-prosumer">
+                        {primaryDemoUser.isActive === false ? 'Suspended' : primaryDemoUser.role}
+                      </span>
+                      <span className="demo-row__bal mono">
+                        {credits(num(primaryDemoUser.walletBalance))}
+                      </span>
+                      <span className="demo-row__arrow" aria-hidden="true">
+                        <ArrowRightIcon size={14} />
+                      </span>
                     </button>
-                    <button
-                      type="button"
-                      className={`role-chip ${roleFilter === 'prosumer' ? 'active' : ''}`}
-                      onClick={() => setRoleFilter('prosumer')}
-                    >
-                      Prosumer ({prosumerCount})
-                    </button>
-                    <button
-                      type="button"
-                      className={`role-chip ${roleFilter === 'consumer' ? 'active' : ''}`}
-                      onClick={() => setRoleFilter('consumer')}
-                    >
-                      Consumer ({consumerCount})
-                    </button>
-                  </div>
-
-                  <div className="demo-list" role="list" aria-label="Resident demo accounts">
-                    {loading && <p className="demo-list__empty">Loading demo accounts…</p>}
-                    {!loading && !filteredResidents.length && (
-                      <p className="demo-list__empty">No resident accounts match this filter.</p>
-                    )}
-                    {!loading &&
-                      filteredResidents.map((acc) => {
-                        const inactive = acc.isActive === false;
-                        const isProsumer = acc.role === 'prosumer';
-                        const zLabel = zones.length ? zoneName(acc.zoneId) : `Zone #${acc.zoneId}`;
-                        return (
-                          <button
-                            key={acc.id}
-                            type="button"
-                            role="listitem"
-                            disabled={busy || inactive}
-                            onClick={() => signIn({ participantId: acc.id, accessCode: acc.accessCode })}
-                            className={`demo-row ${inactive ? 'is-inactive' : ''}`}
-                          >
-                            <span
-                              className={`demo-avatar ${isProsumer ? 'is-prosumer' : 'is-consumer'}`}
-                              aria-hidden="true"
-                            >
-                              {getInitials(acc.fullName)}
-                            </span>
-                            <span className="demo-row__main">
-                              <strong>{acc.fullName}</strong>
-                              <small className="mono">
-                                #{acc.id}{acc.accessCode ? ` · ${acc.accessCode}` : ''} · {zLabel}
-                              </small>
-                            </span>
-                            <span className={`demo-role-pill ${isProsumer ? 'is-prosumer' : 'is-consumer'}`}>
-                              {inactive ? 'Suspended' : acc.role}
-                            </span>
-                            <span className="demo-row__bal mono">
-                              {credits(num(acc.walletBalance))}
-                            </span>
-                            <span className="demo-row__arrow" aria-hidden="true">
-                              <ArrowRightIcon size={14} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="admin-panel"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.16 }}
-                  className="admin-access-panel"
-                >
-                  {loading && <p className="demo-list__empty">Loading operator accounts…</p>}
-                  {!loading && !accounts.admins.length && (
-                    <p className="demo-list__empty">No operator accounts available.</p>
                   )}
-                  {!loading &&
-                    accounts.admins.map((acc) => {
-                      const inactive = acc.isActive === false;
-                      const zLabel = zones.length ? zoneName(acc.zoneId) : `Zone #${acc.zoneId}`;
-                      return (
-                        <button
-                          key={acc.id}
-                          type="button"
-                          disabled={busy || inactive}
-                          onClick={() => signIn({ participantId: acc.id, accessCode: acc.accessCode })}
-                          className={`operator-card ${inactive ? 'is-inactive' : ''}`}
-                        >
-                          <div className="operator-card__top">
-                            <span className="operator-shield">
-                              <ShieldCheckIcon size={13} />
-                              Grid operator
-                            </span>
-                            <span className="demo-row__arrow" aria-hidden="true">
-                              <ArrowRightIcon size={14} />
-                            </span>
-                          </div>
-                          <div className="operator-card__body">
-                            <span className="demo-avatar is-operator" aria-hidden="true">
-                              {getInitials(acc.fullName)}
-                            </span>
-                            <span className="demo-row__main">
-                              <strong>{acc.fullName}</strong>
-                              <small className="mono">{acc.email}</small>
-                              <small className="access-code">
-                                ID #{acc.id}{acc.accessCode ? ` · ${acc.accessCode}` : ''}
-                              </small>
-                            </span>
-                          </div>
-                          <span className="operator-card__zone">{zLabel}</span>
-                        </button>
-                      );
-                    })}
+                  {!loading && primaryDemoAdmin && (
+                    <button
+                      type="button"
+                      disabled={busy || primaryDemoAdmin.isActive === false}
+                      onClick={() => signIn({ participantId: primaryDemoAdmin.id, accessCode: primaryDemoAdmin.accessCode })}
+                      className={`operator-card ${primaryDemoAdmin.isActive === false ? 'is-inactive' : ''}`}
+                      data-testid="demo-login-admin"
+                    >
+                      <div className="operator-card__top">
+                        <span className="operator-shield">
+                          <ShieldCheckIcon size={13} />
+                          Demo Admin · Grid operator
+                        </span>
+                        <span className="demo-row__arrow" aria-hidden="true">
+                          <ArrowRightIcon size={14} />
+                        </span>
+                      </div>
+                      <div className="operator-card__body">
+                        <span className="demo-avatar is-operator" aria-hidden="true">
+                          {getInitials(primaryDemoAdmin.fullName)}
+                        </span>
+                        <span className="demo-row__main">
+                          <strong>{primaryDemoAdmin.fullName}</strong>
+                          <small className="mono">{primaryDemoAdmin.email}</small>
+                          <small className="access-code">
+                            ID #{primaryDemoAdmin.id}{primaryDemoAdmin.accessCode ? ` · ${primaryDemoAdmin.accessCode}` : ''}
+                          </small>
+                        </span>
+                      </div>
+                      <span className="operator-card__zone">
+                        {zones.length ? zoneName(primaryDemoAdmin.zoneId) : `Zone #${primaryDemoAdmin.zoneId}`}
+                      </span>
+                    </button>
+                  )}
+                </div>
 
-                  <ul className="admin-priv-list" aria-label="Operator privileges">
-                    <li><CheckIcon size={14} /> Verify or Reject Meter Readings</li>
-                    <li><CheckIcon size={14} /> Manage Zone &amp; Account Status</li>
-                    <li><CheckIcon size={14} /> Post Append-Only Ledger Reversals</li>
-                  </ul>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                {!loading && accounts.users.length > 1 && (
+                  <details className="demo-more-accounts">
+                    <summary className="field-hint" style={{ cursor: 'pointer' }}>
+                      More resident accounts for testing ({accounts.users.length})
+                    </summary>
+                    <div className="demo-panel" style={{ marginTop: '0.5rem' }}>
+                      <div className="role-chips" role="group" aria-label="Filter resident accounts">
+                        <button
+                          type="button"
+                          className={`role-chip ${roleFilter === 'all' ? 'active' : ''}`}
+                          onClick={() => setRoleFilter('all')}
+                        >
+                          All ({accounts.users.length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`role-chip ${roleFilter === 'prosumer' ? 'active' : ''}`}
+                          onClick={() => setRoleFilter('prosumer')}
+                        >
+                          Prosumer ({prosumerCount})
+                        </button>
+                        <button
+                          type="button"
+                          className={`role-chip ${roleFilter === 'consumer' ? 'active' : ''}`}
+                          onClick={() => setRoleFilter('consumer')}
+                        >
+                          Consumer ({consumerCount})
+                        </button>
+                      </div>
+
+                      <div className="demo-list" role="list" aria-label="Resident demo accounts">
+                        {!filteredResidents.length && (
+                          <p className="demo-list__empty">No resident accounts match this filter.</p>
+                        )}
+                        {filteredResidents.map((acc) => {
+                          const inactive = acc.isActive === false;
+                          const isProsumer = acc.role === 'prosumer';
+                          const zLabel = zones.length ? zoneName(acc.zoneId) : `Zone #${acc.zoneId}`;
+                          return (
+                            <button
+                              key={acc.id}
+                              type="button"
+                              role="listitem"
+                              disabled={busy || inactive}
+                              onClick={() => signIn({ participantId: acc.id, accessCode: acc.accessCode })}
+                              className={`demo-row ${inactive ? 'is-inactive' : ''}`}
+                            >
+                              <span
+                                className={`demo-avatar ${isProsumer ? 'is-prosumer' : 'is-consumer'}`}
+                                aria-hidden="true"
+                              >
+                                {getInitials(acc.fullName)}
+                              </span>
+                              <span className="demo-row__main">
+                                <strong>{acc.fullName}</strong>
+                                <small className="mono">
+                                  #{acc.id}{acc.accessCode ? ` · ${acc.accessCode}` : ''} · {zLabel}
+                                </small>
+                              </span>
+                              <span className={`demo-role-pill ${isProsumer ? 'is-prosumer' : 'is-consumer'}`}>
+                                {inactive ? 'Suspended' : acc.role}
+                              </span>
+                              <span className="demo-row__bal mono">
+                                {credits(num(acc.walletBalance))}
+                              </span>
+                              <span className="demo-row__arrow" aria-hidden="true">
+                                <ArrowRightIcon size={14} />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </details>
+                )}
               </>
             )}
           </SpotlightCard>

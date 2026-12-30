@@ -141,7 +141,7 @@ describe('config', () => {
       nodeEnv: 'development',
       corsOrigin: ['http://localhost:5173'],
       dataSource: 'mock',
-      demoMode: false,
+      demoMode: true,
       sessionSecret: 'solargrid-dev-session-secret-change-in-production',
       accessCodeSalt: 'change-me-demo-salt',
       db: {
@@ -163,6 +163,17 @@ describe('config', () => {
         maxTicks: 40,
       },
     });
+  });
+
+  it('keeps DEMO_MODE off by default in production and test', () => {
+    expect(loadConfig({ NODE_ENV: 'test' }).demoMode).toBe(false);
+    expect(
+      loadConfig({
+        NODE_ENV: 'production',
+        SESSION_SECRET: 'prod-secret-value-at-least-24-chars',
+        ACCESS_CODE_SALT: 'prod-salt-value',
+      }).demoMode,
+    ).toBe(false);
   });
 
   it('accepts several CORS origins', () => {

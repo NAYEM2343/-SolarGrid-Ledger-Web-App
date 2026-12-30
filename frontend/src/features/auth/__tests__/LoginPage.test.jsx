@@ -29,32 +29,40 @@ describe('LoginPage', () => {
     });
   });
 
-  it('renders demo accounts with taka balances, IDs, access codes, and disables suspended accounts', async () => {
+  it('renders 2 primary one-click demo logins (user and admin) plus expandable extra accounts', async () => {
     renderWithSession(<LoginPage />, {
       session: { actor: null, actorId: null, portal: null, isAuthenticated: false },
       route: '/login',
     });
-    expect(await screen.findByText('Amina Rahman')).toBeInTheDocument();
-    expect(screen.getByText('৳538.75')).toBeInTheDocument();
-    expect(screen.getByText(/#1 · SG-ABC234/)).toBeInTheDocument();
+    const userBtn = await screen.findByTestId('demo-login-user');
+    const adminBtn = screen.getByTestId('demo-login-admin');
+    expect(userBtn).toHaveTextContent('Demo User · Amina Rahman');
+    expect(userBtn).toHaveTextContent('৳538.75');
+    expect(userBtn).toHaveTextContent('#1 · SG-ABC234');
+    expect(adminBtn).toHaveTextContent('Demo Admin · Grid operator');
+    expect(adminBtn).toHaveTextContent('Kamal Sarker');
+    expect(adminBtn).toHaveTextContent('ID #10 · SG-OPS789');
+
+    // Expand extra accounts to verify suspended accounts stay disabled
+    fireEvent.click(screen.getByText(/More resident accounts for testing/i));
     const suspendedBtn = screen.getByText('Selina Karim').closest('button');
     expect(suspendedBtn).toBeDisabled();
     expect(screen.getByText('Suspended')).toBeInTheDocument();
   });
 
-  it('switches to Admin Console tab and filters resident roles cleanly', async () => {
+  it('filters extra resident roles and switches to Admin Console tab cleanly', async () => {
     renderWithSession(<LoginPage />, {
       session: { actor: null, actorId: null, portal: null, isAuthenticated: false },
       route: '/login',
     });
-    await screen.findByText('Amina Rahman');
+    await screen.findByTestId('demo-login-user');
+    fireEvent.click(screen.getByText(/More resident accounts for testing/i));
     fireEvent.click(screen.getByRole('button', { name: /Prosumer \(1\)/i }));
     expect(screen.queryByText('Selina Karim')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Admin Console' }));
-    expect(await screen.findByText('Kamal Sarker')).toBeInTheDocument();
-    expect(screen.getByText('Grid operator')).toBeInTheDocument();
-    expect(screen.getByText(/ID #10 · SG-OPS789/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enter Admin Console/i })).toBeInTheDocument();
+    expect(screen.getByTestId('demo-login-admin')).toBeInTheDocument();
   });
 
   it('submits Email / Gmail login with unique access code and displays API errors', async () => {
@@ -105,9 +113,14 @@ describe('LoginPage', () => {
     );
 
     login.mockClear();
-    fireEvent.click(screen.getByText('Amina Rahman').closest('button'));
+    fireEvent.click(screen.getByTestId('demo-login-user'));
     await waitFor(() =>
       expect(login).toHaveBeenCalledWith({ participantId: 1, accessCode: 'SG-ABC234' }),
+    );
+    login.mockClear();
+    fireEvent.click(screen.getByTestId('demo-login-admin'));
+    await waitFor(() =>
+      expect(login).toHaveBeenCalledWith({ participantId: 10, accessCode: 'SG-OPS789' }),
     );
   });
 });

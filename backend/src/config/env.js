@@ -72,7 +72,9 @@ export function loadConfig(env = process.env) {
   }
 
   const nodeEnv = env.NODE_ENV ?? 'development';
-  const demoMode = parseBool(env.DEMO_MODE, false);
+  // Enable the 2 classroom demo logins out-of-the-box in local development (e.g. fresh ZIP download);
+  // keep strictly OFF by default in production and test unless explicitly enabled.
+  const demoMode = parseBool(env.DEMO_MODE, nodeEnv === 'development');
   const sessionSecret = env.SESSION_SECRET ?? 'solargrid-dev-session-secret-change-in-production';
   const accessCodeSalt = env.ACCESS_CODE_SALT ?? 'change-me-demo-salt';
 

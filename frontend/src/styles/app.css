@@ -967,6 +967,10 @@ th { background: none; color: var(--text); border-bottom: 2px solid var(--text);
 .nav-bar > .dock-nav { width: 100%; gap: 1.75rem; border-top: 1px solid color-mix(in srgb, var(--bar-text) 22%, transparent); }
 .nav-bar > .dock-nav .dock-link { padding: 0.65rem 0 0.5rem; border-bottom-width: 4px; }
 
+.demo-quick-pair { display: grid; gap: 0.65rem; }
+.demo-more-accounts { margin-top: 0.4rem; }
+.demo-more-accounts summary { user-select: none; }
+
 .microgrid-specs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
