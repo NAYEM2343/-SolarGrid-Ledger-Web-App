@@ -263,7 +263,7 @@ export default function AdminOverviewPage() {
               <span className={`badge ${pending > 0 ? 'warn' : 'ok'}`}>{pending} pending</span>
             </div>
             <p>Review, approve, or delete unverified meter readings.</p>
-            <span className="header-meta-row cyan" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+            <span className="header-meta-row cyan" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
               Open queue <ArrowRightIcon size={14} />
             </span>
           </SpotlightCard>
@@ -275,7 +275,7 @@ export default function AdminOverviewPage() {
               <span className="badge ok">Append-only</span>
             </div>
             <p>Inspect every trade and post audit-reasoned REVERSAL rows.</p>
-            <span className="header-meta-row cyan" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+            <span className="header-meta-row cyan" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
               Open ledger <ArrowRightIcon size={14} />
             </span>
           </SpotlightCard>
@@ -287,7 +287,7 @@ export default function AdminOverviewPage() {
               <span className="badge info">Manage</span>
             </div>
             <p>Toggle zone grid statuses and suspend or restore accounts.</p>
-            <span className="header-meta-row cyan" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+            <span className="header-meta-row cyan" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
               Open directory <ArrowRightIcon size={14} />
             </span>
           </SpotlightCard>

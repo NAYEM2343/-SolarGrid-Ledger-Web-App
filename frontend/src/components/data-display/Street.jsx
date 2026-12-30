@@ -187,21 +187,20 @@ export default function Street({
                 y={104}
                 width="68"
                 height="18"
-                rx="9"
+                rx="10"
                 fill="var(--surface-inset)"
                 stroke={statusStroke}
                 strokeWidth="1"
               />
               <text
                 x={cx}
-                y={116.5}
+                y={117}
                 textAnchor="middle"
                 fill={statusColor}
-                fontSize="8.5"
-                fontWeight="700"
-                fontFamily="Archivo, sans-serif"
+                fontSize="13"
+                fontWeight="600"
               >
-                {gridStatus.toUpperCase()}
+                {gridStatus.charAt(0).toUpperCase() + gridStatus.slice(1)}
               </text>
 
               {/* Rooftop PV Array */}
@@ -249,8 +248,7 @@ export default function Street({
                   y="192"
                   textAnchor="middle"
                   fill={isOffline && isNight ? '#cbd5e1' : 'var(--muted)'}
-                  fontSize="8.5"
-                  fontFamily="Archivo, sans-serif"
+                  fontSize="13"
                 >
                   {participants} accts
                 </text>
@@ -291,8 +289,7 @@ export default function Street({
                 y="318"
                 textAnchor="middle"
                 fill={isOffline ? 'var(--muted)' : flowColor}
-                fontSize="10.5"
-                fontFamily="Archivo, sans-serif"
+                fontSize="13.5"
               >
                 {isOffline
                   ? 'Feed disconnected'

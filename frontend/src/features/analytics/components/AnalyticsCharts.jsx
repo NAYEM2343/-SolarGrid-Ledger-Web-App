@@ -1,8 +1,8 @@
 import { credits, num } from '../../../services/liveApi.js';
 
 const W = 560;
-const H = 220;
-const PAD = { top: 18, right: 16, bottom: 34, left: 48 };
+const H = 236;
+const PAD = { top: 20, right: 18, bottom: 40, left: 56 };
 const CW = W - PAD.left - PAD.right;
 const CH = H - PAD.top - PAD.bottom;
 
@@ -57,7 +57,7 @@ export function EnergyTimeChart({ periods = [] }) {
           return (
             <g key={t}>
               <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="color-mix(in srgb, var(--text) 14%, transparent)" strokeWidth="1" />
-              <text x={PAD.left - 8} y={y + 3.5} textAnchor="end" fill="var(--muted)" fontSize="9.5" fontFamily="Archivo, sans-serif">
+              <text x={PAD.left - 8} y={y + 4.5} textAnchor="end" fill="var(--muted)" fontSize="13">
                 {(maxVal * t).toFixed(maxVal >= 100 ? 0 : 1)}
               </text>
             </g>
@@ -98,8 +98,7 @@ export function EnergyTimeChart({ periods = [] }) {
                   y={H - 10}
                   textAnchor="middle"
                   fill="var(--muted)"
-                  fontSize="9.5"
-                  fontFamily="Archivo, sans-serif"
+                  fontSize="13"
                 >
                   {shortLabel(p.periodLabel ?? p.periodStart)}
                 </text>
@@ -142,7 +141,7 @@ export function TradeVolumeChart({ periods = [] }) {
           return (
             <g key={t}>
               <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="color-mix(in srgb, var(--text) 14%, transparent)" strokeWidth="1" />
-              <text x={PAD.left - 8} y={y + 3.5} textAnchor="end" fill="var(--muted)" fontSize="9.5" fontFamily="Archivo, sans-serif">
+              <text x={PAD.left - 8} y={y + 4.5} textAnchor="end" fill="var(--muted)" fontSize="13">
                 {(maxVal * t).toFixed(maxVal >= 50 ? 0 : 1)}
               </text>
             </g>
@@ -173,8 +172,7 @@ export function TradeVolumeChart({ periods = [] }) {
                   y={H - 10}
                   textAnchor="middle"
                   fill="var(--muted)"
-                  fontSize="9.5"
-                  fontFamily="Archivo, sans-serif"
+                  fontSize="13"
                 >
                   {shortLabel(p.periodLabel ?? p.periodStart)}
                 </text>

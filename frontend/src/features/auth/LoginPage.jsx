@@ -44,8 +44,9 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
       </div>
 
       {count > 0 ? (
+        <div className="topo-svg-scroll">
         <svg
-          viewBox="0 0 560 190"
+          viewBox="0 0 560 198"
           className="topo-svg"
           role="img"
           aria-label="Microgrid zone clusters feeding the central append-only ledger bus"
@@ -92,20 +93,18 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
                 <circle cx={cx - boxW / 2 + 14} cy={41} r="4" fill={dotColor} />
                 <text
                   x={cx - boxW / 2 + 25}
-                  y={38}
+                  y={36}
                   fill="var(--text)"
-                  fontSize="10.5"
+                  fontSize="13.5"
                   fontWeight="600"
-                  fontFamily="Archivo, sans-serif"
                 >
                   {clipped}
                 </text>
                 <text
                   x={cx - boxW / 2 + 25}
-                  y={52}
+                  y={54}
                   fill="var(--muted)"
-                  fontSize="9"
-                  fontFamily="Archivo, sans-serif"
+                  fontSize="13"
                 >
                   {status}
                 </text>
@@ -114,10 +113,10 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
           })}
 
           <rect
-            x="154"
+            x="130"
             y="130"
-            width="252"
-            height="46"
+            width="300"
+            height="54"
             rx="11"
             fill="var(--surface-inset)"
             stroke={accent}
@@ -126,26 +125,25 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
           />
           <text
             x="280"
-            y="150"
+            y="153"
             textAnchor="middle"
             fill="var(--text)"
-            fontSize="11.5"
+            fontSize="14"
             fontWeight="600"
-            fontFamily="Archivo, sans-serif"
           >
             Neighborhood Energy Ledger
           </text>
           <text
             x="280"
-            y="165"
+            y="173"
             textAnchor="middle"
             fill={accent}
-            fontSize="9.2"
-            fontFamily="Archivo, sans-serif"
+            fontSize="13"
           >
-            ATOMIC P2P · APPEND-ONLY
+            Atomic P2P · Append-only
           </text>
         </svg>
+        </div>
       ) : (
         <div className="loading-bar">Loading live microgrid zones…</div>
       )}
@@ -385,7 +383,7 @@ export default function LoginPage() {
                 <span>Unique access code</span>
                 <input
                   type="text"
-                  className="mono"
+                  className="access-code"
                   value={accessCode}
                   onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
                   placeholder="e.g. SG-XXXXXX"

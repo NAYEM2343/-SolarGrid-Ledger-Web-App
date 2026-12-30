@@ -411,7 +411,7 @@ export default function AdminDirectoryPage() {
                   <tr key={p.id}>
                     <td className="mono">#{p.id}</td>
                     <td><strong>{p.name}</strong></td>
-                    <td className="mono nowrap">{accessCodesById[p.id] || '—'}</td>
+                    <td className="access-code nowrap">{accessCodesById[p.id] || '—'}</td>
                     <td>
                       <span className={`badge ${isOp ? 'info' : p.role === 'prosumer' ? 'ok' : 'muted'}`}>
                         {p.role}
@@ -493,7 +493,7 @@ export default function AdminDirectoryPage() {
                   <div className="cred-code-box">
                     <div>
                       <span className="kpi-label">Unique access code</span>
-                      <strong className="cred-code-val mono">{createdUser.accessCode}</strong>
+                      <strong className="cred-code-val access-code">{createdUser.accessCode}</strong>
                     </div>
                     <button
                       type="button"

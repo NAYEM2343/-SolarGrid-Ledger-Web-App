@@ -484,7 +484,7 @@ export default function Market() {
 
                     <div>
                       <h3 className="cell-seller">
-                        {sellerName} {isMine && <span className="muted-text" style={{ fontSize: '0.78rem' }}>(You)</span>}
+                        {sellerName} {isMine && <span className="muted-text" style={{ fontSize: '0.875rem' }}>(You)</span>}
                       </h3>
                       <span className="field-hint mono">Listing #{l.id}</span>
                     </div>
