@@ -9,7 +9,12 @@ import { buildFixtureListings, NOW } from './marketHelpers.js';
 // read-check-write sequences are atomic. These calls go straight to the
 // service so the awaits genuinely interleave.
 function build() {
-  const energy = createMockEnergyRepository({ seed: buildFixture() });
+  const base = buildFixture();
+  const readings = base.readings.map((r) => ({
+    ...r,
+    recordedAt: r.recordedAt.replace(/2026-12-0(\d)/, (_, d) => `2026-12-${String(Number(d) + 12).padStart(2, '0')}`),
+  }));
+  const energy = createMockEnergyRepository({ seed: { ...base, readings } });
   const marketplace = createMockMarketplaceRepository({
     energyRepository: energy,
     now: NOW,

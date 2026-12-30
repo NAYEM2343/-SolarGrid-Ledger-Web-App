@@ -27,19 +27,25 @@ export function buildFixtureListings() {
     expiresAt: `${expires}T00:00:00.000Z`,
   });
   return [
-    row(1, 1, 5, 5, 8.5, 'open', '2026-12-10', '2026-12-24'),
-    row(2, 1, 4, 1, 9.25, 'open', '2026-12-11', '2026-12-22'),
-    row(3, 3, 6, 6, 7.75, 'open', '2026-12-12', '2026-12-29'),
-    row(4, 4, 3, 3, 6.5, 'open', '2026-12-13', '2026-12-25'),
-    row(5, 1, 2, 0, 7.0, 'filled', '2026-12-05', '2026-12-20'),
-    row(6, 3, 3, 3, 8.0, 'cancelled', '2026-12-06', '2026-12-20'),
-    row(7, 1, 1, 1, 9.0, 'open', '2026-12-07', '2026-12-18'), // lapsed: effectively expired
+    row(1, 1, 5, 5, 8.5, 'open', '2026-12-15', '2026-12-24'),
+    row(2, 1, 4, 1, 9.25, 'open', '2026-12-16', '2026-12-22'),
+    row(3, 3, 6, 6, 7.75, 'open', '2026-12-17', '2026-12-29'),
+    row(4, 4, 3, 3, 6.5, 'open', '2026-12-18', '2026-12-25'),
+    row(5, 1, 2, 0, 7.0, 'filled', '2026-12-13', '2026-12-20'),
+    row(6, 3, 3, 3, 8.0, 'cancelled', '2026-12-13', '2026-12-20'),
+    row(7, 1, 1, 1, 9.0, 'open', '2026-12-14', '2026-12-18'), // lapsed: effectively expired
   ];
 }
 
 export function makeMarketApp({ now = { value: NOW } } = {}) {
   const clock = () => new Date(now.value);
-  const energy = createMockEnergyRepository({ seed: buildFixture() });
+  const base = buildFixture();
+  // Keep market fixture readings inside the 7-day Dhaka window ending NOW (2026-12-19).
+  const readings = base.readings.map((r) => ({
+    ...r,
+    recordedAt: r.recordedAt.replace(/2026-12-0(\d)/, (_, d) => `2026-12-${String(Number(d) + 12).padStart(2, '0')}`),
+  }));
+  const energy = createMockEnergyRepository({ seed: { ...base, readings } });
   const marketplace = createMockMarketplaceRepository({
     energyRepository: energy,
     now: NOW,

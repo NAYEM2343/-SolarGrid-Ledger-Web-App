@@ -19,6 +19,7 @@ function buildTestApp() {
         tradeService: repos.tradeService,
         dbPool: repos.pool,
         config,
+        clock: () => new Date('2026-12-19T00:00:00.000Z'),
         logger: { error: () => {} },
       }),
       close: () => repos.pool?.end(),
@@ -100,7 +101,7 @@ describe(`Repository Contract Suite (${mode})`, () => {
         .set(DEMO_IDENTITY_HEADER, '1')
         .send({
           participantId: 1,
-          recordedAt: '2026-12-19T18:00:00Z',
+          recordedAt: new Date(Date.now() - 3600_000).toISOString(),
           generatedKwh: 20,
           consumedKwh: 5,
           batteryStateOfChargePct: 80,

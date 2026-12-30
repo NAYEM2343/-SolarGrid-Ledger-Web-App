@@ -61,7 +61,8 @@ describe('GET /api/participants/:id/listing-capacity', () => {
       success: true,
       data: {
         participantId: 1, role: 'prosumer', verifiedSurplusKwh: 13.375, committedKwh: 11,
-        availableKwh: 2.375, canCreateListing: true,
+        availableKwh: 2.375, canCreateListing: true, windowDays: 7,
+        windowStartAt: '2026-12-12T18:00:00.000Z',
       },
       meta: { unit: 'kWh', dataSource: 'mock', isDemoData: true },
     });

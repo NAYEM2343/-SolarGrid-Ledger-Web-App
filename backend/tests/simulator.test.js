@@ -29,7 +29,7 @@ function makeSimFixture() {
       {
         id: 1,
         participantId: 1,
-        recordedAt: '2026-12-18T12:00:00.000Z',
+        recordedAt: '2026-12-25T12:00:00.000Z',
         generatedKwh: 20,
         consumedKwh: 5,
         batteryStateOfChargePct: 60,

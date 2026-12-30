@@ -32,8 +32,8 @@ describe('demonstration marketplace seed', () => {
     for (const l of buildSeedListings(now)) {
       expect(l.remainingKwh).toBeGreaterThanOrEqual(0);
       expect(l.remainingKwh).toBeLessThanOrEqual(l.quantityKwh);
-      expect(l.pricePerKwh).toBeGreaterThanOrEqual(0.01);
-      expect(l.pricePerKwh).toBeLessThanOrEqual(1000);
+      expect(l.pricePerKwh).toBeGreaterThanOrEqual(4.63);
+      expect(l.pricePerKwh).toBeLessThanOrEqual(17.35);
     }
   });
 });

@@ -133,6 +133,16 @@ describe('10 counted domain tables (mock mode + login intact)', () => {
     expect(invalidCreate.status).toBe(400);
     expect(invalidCreate.body.error.code).toBe('TARIFF_PRICE_OUT_OF_RANGE');
 
+    // Add a recent verified reading inside the 7-day Dhaka window for seller #1.
+    const recent = await request(app)
+      .post('/api/readings')
+      .set(DEMO_IDENTITY_HEADER, '1')
+      .send({ recordedAt: '2026-12-25T10:00:00.000Z', generatedKwh: 40, consumedKwh: 2 });
+    await request(app)
+      .patch(`/api/readings/${recent.body.data.id}/verify`)
+      .set(DEMO_IDENTITY_HEADER, '10')
+      .expect(200);
+
     const validCreate = await request(app)
       .post('/api/listings')
       .set(DEMO_IDENTITY_HEADER, '1')

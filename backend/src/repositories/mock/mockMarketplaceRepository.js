@@ -1,4 +1,5 @@
 import { buildSeedListings } from './seedListings.js';
+import { BD_UTC_OFFSET_MS, SELLABLE_SURPLUS_WINDOW_DAYS } from '../../config/bdAssumptions.js';
 import { fromMilliKwh, subtractKwh, toMilliKwh } from '../../shared/energy.js';
 import { valueOf } from '../../shared/money.js';
 
@@ -136,11 +137,25 @@ export function createMockMarketplaceRepository({
       return toView(listing, at, await lookups());
     },
 
-    async getListingCapacity(participantId, { excludeListingId, now: at = new Date() } = {}) {
-      const surplus = await energyRepository.sumVerifiedSurplusKwh(participantId);
+    async getListingCapacity(
+      participantId,
+      { excludeListingId, now: at = new Date(), windowDays = SELLABLE_SURPLUS_WINDOW_DAYS } = {},
+    ) {
+      let sinceMs = null;
+      if (windowDays !== null && windowDays > 0) {
+        const dhakaNow = new Date(at.getTime() + BD_UTC_OFFSET_MS);
+        const dhakaTodayStartMs =
+          Date.UTC(dhakaNow.getUTCFullYear(), dhakaNow.getUTCMonth(), dhakaNow.getUTCDate()) -
+          BD_UTC_OFFSET_MS;
+        sinceMs = dhakaTodayStartMs - (windowDays - 1) * 86_400_000;
+      }
+      const surplus = await energyRepository.sumVerifiedSurplusKwh(participantId, { sinceMs });
+      // For committed listings, count all open/filled commitments within the window
+      // (or with createdAt >= sinceMs when windowDays is active).
       let committed = 0;
       for (const listing of listings) {
         if (listing.sellerId !== participantId || listing.id === excludeListingId) continue;
+        if (sinceMs !== null && Date.parse(listing.createdAt) < sinceMs) continue;
         committed += committedMilli(listing, at);
       }
       const committedKwh = fromMilliKwh(committed);
@@ -148,6 +163,8 @@ export function createMockMarketplaceRepository({
         verifiedSurplusKwh: surplus,
         committedKwh,
         availableKwh: Math.max(0, subtractKwh(surplus, committedKwh)),
+        windowDays,
+        windowStartAt: sinceMs !== null ? new Date(sinceMs).toISOString() : null,
       };
     },
 

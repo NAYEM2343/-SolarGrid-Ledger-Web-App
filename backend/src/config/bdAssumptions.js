@@ -20,6 +20,9 @@ export const BD_UTC_OFFSET_MS = 6 * 60 * 60 * 1000;
 export const DEFAULT_MIN_PRICE_PER_KWH = 4.63;
 export const DEFAULT_MAX_PRICE_PER_KWH = 17.35;
 
+// Sellable surplus rule (Option A): only verified surplus from the last 7 Dhaka calendar days.
+export const SELLABLE_SURPLUS_WINDOW_DAYS = 7;
+
 // Grid emission factor (demo assumption: Bangladesh grid kg CO2 per kWh).
 export const DEFAULT_CO2_FACTOR_KG_PER_KWH = 0.62;
 // Kept strictly so previously issued seed certificates are never rewritten.

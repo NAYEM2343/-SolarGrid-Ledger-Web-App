@@ -131,4 +131,24 @@ describe('Phase 3: Bangladesh solar realism', () => {
       }
     }
   });
+
+  it('enforces Option A: rolling 7-day Dhaka window for sellable surplus', async () => {
+    const seed = {
+      zones: [{ id: 1, name: 'Mirpur (Dhaka)', location: 'Mirpur, Dhaka (sample location)', capacityKw: 250, gridStatus: 'online' }],
+      participants: [{ id: 1, name: 'Amina Rahman', role: 'prosumer', zoneId: 1, walletBalance: 400, isActive: true }],
+      readings: [
+        // 2026-12-12 23:59:59 Dhaka time -> OUTSIDE 7-day window ending 2026-12-19
+        { id: 1, participantId: 1, recordedAt: '2026-12-12T17:59:59.999Z', generatedKwh: 50, consumedKwh: 5, verificationStatus: 'verified' },
+        // 2026-12-13 00:00:00 Dhaka time -> INSIDE 7-day window ending 2026-12-19
+        { id: 2, participantId: 1, recordedAt: '2026-12-12T18:00:00.000Z', generatedKwh: 15, consumedKwh: 5, verificationStatus: 'verified' },
+      ],
+    };
+    const { createMockMarketplaceRepository } = await import('../src/repositories/mock/mockMarketplaceRepository.js');
+    const energy = createMockEnergyRepository({ seed });
+    const market = createMockMarketplaceRepository({ energyRepository: energy, seedListings: [] });
+    const cap = await market.getListingCapacity(1, { now: new Date('2026-12-19T12:00:00.000Z') });
+    expect(cap.windowDays).toBe(7);
+    expect(cap.verifiedSurplusKwh).toBe(10); // excludes the 45 kWh surplus from outside the 7-day window
+    expect(cap.availableKwh).toBe(10);
+  });
 });

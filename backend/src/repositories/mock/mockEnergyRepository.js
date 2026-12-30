@@ -175,11 +175,12 @@ export function createMockEnergyRepository({ seed = buildSeedData() } = {}) {
     // Verified surplus = SUM(generated - consumed) over this participant's
     // VERIFIED readings only. Aggregated from meter_readings alone (no joins),
     // so it can never be multiplied by other one-to-many tables.
-    async sumVerifiedSurplusKwh(participantId) {
+    async sumVerifiedSurplusKwh(participantId, { sinceMs = null } = {}) {
       let milli = 0;
       for (const reading of readings) {
         if (reading.participantId !== participantId) continue;
         if (reading.verificationStatus !== 'verified') continue;
+        if (sinceMs !== null && Date.parse(reading.recordedAt) < sinceMs) continue;
         milli += toMilliKwh(reading.generatedKwh) - toMilliKwh(reading.consumedKwh);
       }
       return fromMilliKwh(milli);
