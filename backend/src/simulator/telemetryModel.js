@@ -1,3 +1,4 @@
+import { BD_UTC_OFFSET_MS, SOLAR_ASSUMPTIONS } from '../config/bdAssumptions.js';
 import { MAX_KWH_PER_READING } from '../shared/constants.js';
 import { AppError } from '../shared/errors.js';
 
@@ -17,6 +18,7 @@ export const GRID_STATUS_FACTORS = Object.freeze({
 
 const MIN_BATTERY_SOC = 15;
 const MAX_BATTERY_SOC = 99;
+const DEFAULT_FALLBACK_CAPACITY_KW = 5.0;
 
 function round3(value) {
   const rounded = Math.round(value * 1000) / 1000;
@@ -38,30 +40,77 @@ function normalizeHour(rawHour) {
   return hour;
 }
 
-function solarIrradianceFactor(solarHour) {
-  // Night hours produce strictly zero solar output.
-  if (solarHour <= 5 || solarHour >= 19) return 0;
-  // Smooth sine bell curve across daylight (06:00–18:00), peaking near 12:00.
-  const angle = ((solarHour - 5.5) / 13) * Math.PI;
+/** Converts a UTC timestamp (or Date/ms) into calendar & clock parts in Asia/Dhaka (UTC+06:00). */
+export function getDhakaTimeParts(recordedAt) {
+  const ms = recordedAt instanceof Date ? recordedAt.getTime() : Date.parse(String(recordedAt));
+  if (!Number.isFinite(ms)) return null;
+  const shifted = new Date(ms + BD_UTC_OFFSET_MS);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1; // 1..12
+  const day = shifted.getUTCDate();
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
+  const second = shifted.getUTCSeconds();
+  const startOfYear = Date.UTC(year, 0, 0);
+  const dayOfYear = Math.floor((shifted.getTime() - startOfYear) / 86_400_000);
+  const decimalHour = hour + minute / 60 + second / 3600;
+  return { year, month, day, dayOfYear, hour, minute, second, decimalHour };
+}
+
+/**
+ * Seasonal sunrise and sunset hours in Asia/Dhaka (approximate 23.8°N latitude, demo assumption).
+ * - June 21 (DOY ~172): sunrise ~05:12, sunset ~18:45
+ * - Dec 21  (DOY ~355): sunrise ~06:36, sunset ~17:15
+ */
+export function getSeasonalSunWindow(dayOfYear = 172) {
+  const phase = ((dayOfYear - 172) / 365) * 2 * Math.PI;
+  const seasonal = Math.cos(phase); // +1 at summer solstice, -1 at winter solstice
+  const halfDayHours = 6.0 + 0.77 * seasonal; // ~5.23h winter to ~6.77h summer
+  const solarNoon = 12.0;
+  return {
+    sunriseHour: round2(solarNoon - halfDayHours),
+    sunsetHour: round2(solarNoon + halfDayHours),
+  };
+}
+
+/** Returns seasonal atmospheric factor for Bangladesh (monsoon Jun–Sep & winter morning fog Dec–Jan). */
+export function getSeasonalAtmosphereFactor({ month, decimalHour }) {
+  let factor = 1.0;
+  if (SOLAR_ASSUMPTIONS.monsoonMonths.includes(month)) {
+    factor *= SOLAR_ASSUMPTIONS.monsoonFactor;
+  }
+  if (
+    SOLAR_ASSUMPTIONS.winterFogMonths.includes(month) &&
+    decimalHour >= SOLAR_ASSUMPTIONS.winterFogStartHour &&
+    decimalHour <= SOLAR_ASSUMPTIONS.winterFogEndHour
+  ) {
+    factor *= SOLAR_ASSUMPTIONS.winterFogFactor;
+  }
+  return factor;
+}
+
+export function solarIrradianceFactor(decimalHour, dayOfYear = 80) {
+  const { sunriseHour, sunsetHour } = getSeasonalSunWindow(dayOfYear);
+  if (decimalHour <= sunriseHour || decimalHour >= sunsetHour) return 0;
+  const angle = ((decimalHour - sunriseHour) / (sunsetHour - sunriseHour)) * Math.PI;
   return Math.max(0, Math.sin(angle));
 }
 
-function householdLoadKwh({ participantId, solarHour, random }) {
-  const baseLoad = 0.65 + ((participantId * 13) % 7) * 0.06;
-  let timeOfDayAddon = 0.05;
+function householdLoadKwh({ participantId, solarHour, intervalHours, random }) {
+  const baseLoadKw = 0.65 + ((participantId * 13) % 7) * 0.06;
+  let timeOfDayAddonKw = 0.05;
 
   if (solarHour >= 7 && solarHour <= 9) {
-    // Morning appliance & kitchen demand peak.
-    timeOfDayAddon = 0.75 + 0.35 * (1 - Math.abs(solarHour - 8) / 1.5);
+    timeOfDayAddonKw = 0.75 + 0.35 * (1 - Math.abs(solarHour - 8) / 1.5);
   } else if (solarHour >= 18 && solarHour <= 22) {
-    // Evening lighting, cooling & cooking peak.
-    timeOfDayAddon = 1.05 + 0.45 * (1 - Math.abs(solarHour - 20) / 2.5);
+    timeOfDayAddonKw = 1.05 + 0.45 * (1 - Math.abs(solarHour - 20) / 2.5);
   } else if (solarHour >= 10 && solarHour <= 17) {
-    timeOfDayAddon = 0.25 + ((solarHour + participantId) % 3) * 0.12;
+    timeOfDayAddonKw = 0.25 + ((solarHour + participantId) % 3) * 0.12;
   }
 
   const jitter = 0.9 + random() * 0.2;
-  return round3(clamp((baseLoad + timeOfDayAddon) * jitter, 0.35, MAX_KWH_PER_READING));
+  const rawKwh = (baseLoadKw + timeOfDayAddonKw) * intervalHours * jitter;
+  return round3(clamp(rawKwh, 0, MAX_KWH_PER_READING));
 }
 
 function nextBatterySoc({ participantId, previousBatterySoc, netKwh, random }) {
@@ -71,27 +120,30 @@ function nextBatterySoc({ participantId, previousBatterySoc, netKwh, random }) {
       ? clamp(previousBatterySoc, MIN_BATTERY_SOC, MAX_BATTERY_SOC)
       : fallbackSoc;
 
-  // Approximate 13.5 kWh home battery adjusted gently per simulated tick (~3.8% per net kWh).
+  // Approximate 13.5 kWh home battery adjusted gently per interval (~3.8% per net kWh).
   const ripple = (random() - 0.5) * 0.8;
   const deltaPct = netKwh * 3.8 + ripple;
   return round2(clamp(prev + deltaPct, MIN_BATTERY_SOC, MAX_BATTERY_SOC));
 }
 
 /**
- * Pure physics-inspired generator for a single simulated smart-meter reading.
+ * Pure physics-inspired generator for a single simulated smart-meter reading (Bangladesh profile).
  *
  * Strictly enforces:
  * - Operators never produce meter readings (403 OPERATOR_NO_METER).
  * - Consumers always generate exactly 0.000 kWh and report null battery SoC.
- * - Night hours (0..5, 19..23) and offline zones generate exactly 0.000 kWh.
+ * - Uses the reading's actual Asia/Dhaka time (seasonal sunrise/sunset, strictly 0 at night).
+ * - Applies monsoon (June–September) and winter morning fog (December–January) factors.
+ * - Uses each meter's ratedCapacityKw and NEVER exceeds ratedCapacityKw * intervalHours.
  * - Degraded zones output 55% of nominal generation; weather scales irradiance.
- * - Precision obeys DB constraints (kWh 3dp within 0..10000, battery SoC 2dp within 0..100).
  */
 export function generateReadingSample({
   participant,
   zone,
   meter = null,
-  solarHour = 12,
+  recordedAt = null,
+  solarHour = null,
+  intervalHours = 1,
   weather = 'sunny',
   previousBatterySoc = null,
   random = Math.random,
@@ -105,7 +157,13 @@ export function generateReadingSample({
   }
 
   const participantId = Math.max(1, Number(participant.id) || 1);
-  const hour = normalizeHour(solarHour);
+  const dhaka = recordedAt ? getDhakaTimeParts(recordedAt) : null;
+  const hour = dhaka ? dhaka.hour : normalizeHour(solarHour ?? 12);
+  const decimalHour = dhaka ? dhaka.decimalHour : hour;
+  const month = dhaka ? dhaka.month : 3; // equinox clear-sky default when only solarHour is given
+  const dayOfYear = dhaka ? dhaka.dayOfYear : 80;
+  const safeIntervalHours = clamp(Number(intervalHours) || 1, 1 / 3600, 24);
+
   const normalizedWeather = WEATHER_FACTORS[weather] !== undefined ? weather : 'sunny';
   const weatherFactor = WEATHER_FACTORS[normalizedWeather];
   const gridStatus = GRID_STATUS_FACTORS[zone?.gridStatus] !== undefined ? zone.gridStatus : 'online';
@@ -113,20 +171,38 @@ export function generateReadingSample({
   const meterStatus = meter?.meterStatus ?? 'active';
   const meterFactor = meterStatus === 'maintenance' || meterStatus === 'faulty' ? 0 : 1;
 
-  const consumedKwh = householdLoadKwh({ participantId, solarHour: hour, random });
+  const consumedKwh = householdLoadKwh({
+    participantId,
+    solarHour: hour,
+    intervalHours: safeIntervalHours,
+    random,
+  });
 
   let generatedKwh = 0;
   let batteryStateOfChargePct = null;
 
   if (participant.role === 'prosumer') {
-    const irradiance = solarIrradianceFactor(hour);
-    if (irradiance > 0 && gridFactor > 0 && meterFactor > 0) {
-      // Deterministic rooftop array capacity per home (~4.0–6.7 kWh peak per slot).
-      const rooftopPeakKwh = 4.0 + ((participantId * 19) % 28) / 10;
+    const ratedKw =
+      meter && meter.ratedCapacityKw !== undefined && meter.ratedCapacityKw !== null
+        ? Math.max(0, Number(meter.ratedCapacityKw) || 0)
+        : DEFAULT_FALLBACK_CAPACITY_KW;
+    const maxPossibleKwh = ratedKw * safeIntervalHours;
+    const irradiance = solarIrradianceFactor(decimalHour, dayOfYear);
+
+    if (ratedKw > 0 && irradiance > 0 && gridFactor > 0 && meterFactor > 0) {
+      const atmosphereFactor = getSeasonalAtmosphereFactor({ month, decimalHour });
       const jitter = 0.94 + random() * 0.12;
-      generatedKwh = round3(
-        clamp(rooftopPeakKwh * irradiance * weatherFactor * gridFactor * meterFactor * jitter, 0, MAX_KWH_PER_READING),
-      );
+      const simulated =
+        ratedKw *
+        safeIntervalHours *
+        SOLAR_ASSUMPTIONS.peakClearSkyOutputRatio *
+        irradiance *
+        atmosphereFactor *
+        weatherFactor *
+        gridFactor *
+        meterFactor *
+        jitter;
+      generatedKwh = round3(clamp(Math.min(simulated, maxPossibleKwh), 0, MAX_KWH_PER_READING));
     } else {
       generatedKwh = 0;
     }
@@ -145,6 +221,7 @@ export function generateReadingSample({
     consumedKwh,
     batteryStateOfChargePct,
     solarHour: hour,
+    intervalHours: safeIntervalHours,
     weather: normalizedWeather,
     gridStatus,
     meterStatus,

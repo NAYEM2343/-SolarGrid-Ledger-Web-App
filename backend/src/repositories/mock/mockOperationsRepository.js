@@ -1,3 +1,4 @@
+import { HISTORICAL_CERT_CO2_FACTOR_KG_PER_KWH } from '../../config/bdAssumptions.js';
 import { fromMilliKwh, toMilliKwh } from '../../shared/energy.js';
 import {
   buildSeedWalletTransactions,
@@ -71,8 +72,9 @@ export function createMockOperationsRepository({
       periodStart: certStart,
       periodEnd: certEnd,
       verifiedGeneratedKwh,
-      co2FactorKgPerKwh: tariff.co2FactorKgPerKwh,
-      co2OffsetKg: round3(verifiedGeneratedKwh * tariff.co2FactorKgPerKwh),
+      // Preserve historical CO2 factor on previously issued certificates; do not rewrite them.
+      co2FactorKgPerKwh: HISTORICAL_CERT_CO2_FACTOR_KG_PER_KWH,
+      co2OffsetKg: round3(verifiedGeneratedKwh * HISTORICAL_CERT_CO2_FACTOR_KG_PER_KWH),
       issuedBy: 10,
       issuedAt: item.issuedAt,
     });

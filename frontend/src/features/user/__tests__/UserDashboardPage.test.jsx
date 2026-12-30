@@ -47,7 +47,7 @@ describe('UserDashboardPage', () => {
     expect(await screen.findByText('30.0 kWh')).toBeInTheDocument();
     expect(screen.getByText('10.0 kWh')).toBeInTheDocument();
     expect(screen.getByText('20.0 kWh')).toBeInTheDocument();
-    expect(screen.getByText('13.5 kg')).toBeInTheDocument();
+    expect(screen.getByText('18.6 kg')).toBeInTheDocument();
     expect(await screen.findByText('Smart Meter · Auto-Syncing')).toBeInTheDocument();
 
     expect(screen.queryByText('Smart Meter Mode')).not.toBeInTheDocument();

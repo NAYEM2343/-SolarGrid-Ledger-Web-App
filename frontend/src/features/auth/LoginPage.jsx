@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { api, credits, formatHealthStatus, num } from '../../services/liveApi.js';
+import { BD_SIMULATION_DISCLAIMER, api, credits, formatHealthStatus, num } from '../../services/liveApi.js';
 import { useSession } from '../../services/session.jsx';
 import {
   ArrowRightIcon,
@@ -304,7 +304,7 @@ export default function LoginPage() {
             </h1>
             <p className="login-sub">
               Microgrid telemetry tracking, server-quoted peer-to-peer solar trading in Bangladesh taka (৳, demo money),
-              and an append-only settlement ledger with strict role-scoped portals.
+              and an append-only settlement ledger with strict role-scoped portals. {BD_SIMULATION_DISCLAIMER}
             </p>
           </div>
 

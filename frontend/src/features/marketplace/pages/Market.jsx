@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BD_SIMULATION_DISCLAIMER,
   api,
   credits,
   formatExpiry,
@@ -334,7 +335,7 @@ export default function Market() {
             <span className="header-meta-text">
               {meta.total} {status === 'all' ? 'total' : status} {meta.total === 1 ? 'listing' : 'listings'}
             </span>
-            <span className="header-meta-text">All prices quoted server-side in Bangladesh taka (৳, demo money)</span>
+            <span className="header-meta-text">All prices quoted server-side in Bangladesh taka (৳, demo money) · {BD_SIMULATION_DISCLAIMER}</span>
           </div>
         </div>
         <MagneticTabs

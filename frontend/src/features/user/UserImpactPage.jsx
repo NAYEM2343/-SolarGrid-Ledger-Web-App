@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { api, credits, fetchAllParticipantReadings, formatUtcDateTime, num, toList } from '../../services/liveApi.js';
+import {
+  CO2_FACTOR_KG_PER_KWH,
+  api,
+  credits,
+  fetchAllParticipantReadings,
+  formatUtcDateTime,
+  num,
+  toList,
+} from '../../services/liveApi.js';
 import { useSession } from '../../services/session.jsx';
 import { ActivityIcon, AwardIcon, LeafIcon, SunIcon, TrendingUpIcon } from '../../components/common/AppIcons.jsx';
 import BlurText from '../../components/motion/BlurText.jsx';
@@ -44,9 +52,9 @@ export default function UserImpactPage() {
   const actorZoneId = actor?.zone?.id ?? actor?.zoneId;
   const actorZoneName = actor?.zone?.name ?? zoneName(actorZoneId);
   const myGen = myReadings.reduce((a, r) => a + num(r.generatedKwh), 0);
-  const myCo2 = myGen * 0.45;
+  const myCo2 = myGen * CO2_FACTOR_KG_PER_KWH;
   const gridGen = zoneRows.reduce((a, z) => a + num(z.generatedKwh), 0);
-  const gridCo2 = gridGen * 0.45;
+  const gridCo2 = gridGen * CO2_FACTOR_KG_PER_KWH;
   const sharePct = gridGen > 0 ? (myGen / gridGen) * 100 : 0;
   const topZoneGen = Math.max(1, ...zoneRows.map((z) => num(z.generatedKwh)));
 
@@ -60,7 +68,7 @@ export default function UserImpactPage() {
               {actor ? `${actor.name} · ${actorZoneName}` : 'Resident Portal'}
             </span>
             <span className="header-meta-text">
-              All figures use verified readings only · CO₂ offset is an estimate (0.45 kg / kWh)
+              All figures use verified readings only · CO₂ offset is an estimate ({CO2_FACTOR_KG_PER_KWH.toFixed(2)} kg / kWh)
             </span>
           </div>
         </div>
@@ -112,7 +120,7 @@ export default function UserImpactPage() {
             <h2>Neighborhood Solar Generation</h2>
             <p>Verified output by zone in the default 30-day Dhaka time reporting window.</p>
           </div>
-          <span className="badge info">0.45 kg CO₂ / kWh est.</span>
+          <span className="badge info">{CO2_FACTOR_KG_PER_KWH.toFixed(2)} kg CO₂ / kWh est.</span>
         </div>
 
         {loading ? (
@@ -135,7 +143,7 @@ export default function UserImpactPage() {
                       {isMine && <span className="badge info">Your Zone</span>}
                     </span>
                     <strong className="mono">
-                      {g.toFixed(1)} kWh · {(g * 0.45).toFixed(1)} kg CO₂
+                      {g.toFixed(1)} kWh · {(g * CO2_FACTOR_KG_PER_KWH).toFixed(1)} kg CO₂
                     </strong>
                   </div>
                   <div className="meter-track">

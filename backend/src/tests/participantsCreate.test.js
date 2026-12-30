@@ -97,7 +97,7 @@ describe('POST /api/participants', () => {
       email: 'nadia.islam@example.test',
       role: 'prosumer',
       zoneId: 2,
-      zone: { id: 2, name: 'Hillcrest Cluster' },
+      zone: { id: 2, name: 'Dhanmondi (Dhaka)' },
       openingBalance: 0,
       walletBalance: 0,
       isActive: true,

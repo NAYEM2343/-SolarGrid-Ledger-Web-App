@@ -1,5 +1,5 @@
 import { AppError, ConflictError, ValidationError } from '../shared/errors.js';
-import { generateReadingSample, WEATHER_OPTIONS } from './telemetryModel.js';
+import { generateReadingSample, getDhakaTimeParts, WEATHER_OPTIONS } from './telemetryModel.js';
 
 export const MIN_INTERVAL_SEC = 10;
 export const MAX_INTERVAL_SEC = 300;
@@ -210,6 +210,10 @@ export function createSimulatorService({
   }
 
   async function runGridTick(rawOptions = {}, { varyWeather = false } = {}) {
+    const tickAtDate = clock();
+    const tickAt = tickAtDate.toISOString();
+    const dhakaParts = getDhakaTimeParts(tickAtDate);
+    const derivedDhakaHour = dhakaParts ? dhakaParts.hour : state.solarHour;
     const body = ensurePlainObject(rawOptions, ['weather', 'solarHour']);
     const errors = [];
     const weather = parseWeather(
@@ -217,7 +221,7 @@ export function createSimulatorService({
       varyWeather ? pickNaturalWeather(random) : state.weather,
       errors,
     );
-    const solarHour = parseIntInRange(body.solarHour, 'solarHour', 0, 23, state.solarHour, errors);
+    const solarHour = parseIntInRange(body.solarHour, 'solarHour', 0, 23, derivedDhakaHour, errors);
     if (errors.length > 0) throw new ValidationError(errors);
 
     if (tickInFlight) {
@@ -263,11 +267,19 @@ export function createSimulatorService({
         const zone = zoneById.get(Number(participant.zoneId));
         const meter = meterByParticipant.get(Number(participant.id)) ?? null;
         const previousBatterySoc = await resolvePreviousBatterySoc(participant);
+        const prevMs = lastTimestampMsByParticipant.get(participant.id);
+        const candidateMs = initialCandidateMs(participant.id);
+        const intervalHours =
+          prevMs !== undefined && candidateMs > prevMs
+            ? (candidateMs - prevMs) / 3_600_000
+            : state.intervalSec / 3600;
         const sample = generateReadingSample({
           participant,
           zone,
           meter,
+          recordedAt: body.solarHour !== undefined ? null : new Date(candidateMs).toISOString(),
           solarHour,
+          intervalHours,
           weather,
           previousBatterySoc,
           random,

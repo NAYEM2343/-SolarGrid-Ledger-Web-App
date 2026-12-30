@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  CO2_FACTOR_KG_PER_KWH,
   credits,
   dhakaInputToUtcIso,
   fetchAllParticipantReadings,
@@ -165,7 +166,7 @@ export default function UserDashboardPage() {
       gen,
       use,
       surplus: gen - use,
-      co2: gen * 0.45,
+      co2: gen * CO2_FACTOR_KG_PER_KWH,
       count: verifiedReadings.length,
       latest,
     };
@@ -340,7 +341,7 @@ export default function UserDashboardPage() {
             <span className="kpi-icon is-emerald"><LeafIcon size={16} /></span>
           </div>
           <div className="kpi-val"><CountUp value={kpis.co2} decimals={1} suffix=" kg" /></div>
-          <span className="kpi-sub">Est. 0.45 kg CO₂ / verified kWh</span>
+          <span className="kpi-sub">Est. {CO2_FACTOR_KG_PER_KWH.toFixed(2)} kg CO₂ / verified kWh</span>
         </SpotlightCard>
       </section>
 

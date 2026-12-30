@@ -204,7 +204,8 @@ describe('Automatic background telemetry & read-only /api/simulator/status', () 
     const st = service.getStatus().data;
     expect(st.ticksCompleted).toBe(1);
     expect(st.totalReadingsGenerated).toBe(4); // active residents #1..#4 (excludes suspended #5 & operator #10)
-    expect(st.currentSolarHour).toBe(13);
+    // FIXED_NOW is 2026-12-26T10:00:00.000Z === 16:00 Dhaka time, so nextSolarHour is 17.
+    expect(st.currentSolarHour).toBe(17);
 
     const stored = await repository.findReadings({ status: 'unverified', page: 1, limit: 20 });
     expect(stored.total).toBe(4);

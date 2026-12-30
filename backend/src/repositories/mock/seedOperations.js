@@ -4,6 +4,7 @@
 // grid_maintenance_logs, trade_disputes, carbon_certificates).
 
 import {
+  DEFAULT_CO2_FACTOR_KG_PER_KWH,
   DEFAULT_MAX_PRICE_PER_KWH,
   DEFAULT_MIN_PRICE_PER_KWH,
 } from '../../config/bdAssumptions.js';
@@ -12,11 +13,11 @@ export const SEED_TARIFF_PLANS = [
   {
     id: 1,
     zoneId: 1,
-    planName: 'Riverside Community TOU',
+    planName: 'Mirpur Community TOU',
     minPricePerKwh: DEFAULT_MIN_PRICE_PER_KWH,
     maxPricePerKwh: DEFAULT_MAX_PRICE_PER_KWH,
     utilityFeedInRate: 5.5,
-    co2FactorKgPerKwh: 0.45,
+    co2FactorKgPerKwh: DEFAULT_CO2_FACTOR_KG_PER_KWH,
     effectiveFrom: '2026-11-01T00:00:00.000Z',
     effectiveTo: null,
     isActive: true,
@@ -24,11 +25,11 @@ export const SEED_TARIFF_PLANS = [
   {
     id: 2,
     zoneId: 2,
-    planName: 'Hillcrest Solar Standard',
+    planName: 'Dhanmondi Solar Standard',
     minPricePerKwh: DEFAULT_MIN_PRICE_PER_KWH,
     maxPricePerKwh: DEFAULT_MAX_PRICE_PER_KWH,
     utilityFeedInRate: 5.25,
-    co2FactorKgPerKwh: 0.45,
+    co2FactorKgPerKwh: DEFAULT_CO2_FACTOR_KG_PER_KWH,
     effectiveFrom: '2026-11-01T00:00:00.000Z',
     effectiveTo: null,
     isActive: true,
@@ -36,11 +37,11 @@ export const SEED_TARIFF_PLANS = [
   {
     id: 3,
     zoneId: 3,
-    planName: 'Lakeside Resilience Tariff',
+    planName: 'Agrabad Resilience Tariff',
     minPricePerKwh: DEFAULT_MIN_PRICE_PER_KWH,
     maxPricePerKwh: DEFAULT_MAX_PRICE_PER_KWH,
     utilityFeedInRate: 5.0,
-    co2FactorKgPerKwh: 0.45,
+    co2FactorKgPerKwh: DEFAULT_CO2_FACTOR_KG_PER_KWH,
     effectiveFrom: '2026-11-01T00:00:00.000Z',
     effectiveTo: null,
     isActive: true,
@@ -178,7 +179,7 @@ export const SEED_MAINTENANCE_LOGS = [
     loggedBy: 10,
     eventType: 'DEGRADATION',
     severity: 'medium',
-    notes: 'Voltage sag detected on Lakeside feeder; export capped at 55%.',
+    notes: 'Voltage sag detected on Agrabad feeder; export capped at 55%.',
     startedAt: '2026-12-14T10:30:00.000Z',
     resolvedAt: null,
   },
@@ -215,7 +216,7 @@ export const SEED_DISPUTES = [
     status: 'dismissed',
     reason: 'Checking cross-zone tariff calculation on settled trade.',
     resolvedBy: 10,
-    resolutionNote: 'Verified settlement matches ৳7.20/kWh Lakeside listing.',
+    resolutionNote: 'Verified settlement matches ৳7.20/kWh Agrabad listing.',
     reversalLedgerId: null,
     createdAt: '2026-12-13T09:00:00.000Z',
     resolvedAt: '2026-12-13T16:00:00.000Z',

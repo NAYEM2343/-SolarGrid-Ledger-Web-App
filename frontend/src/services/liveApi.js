@@ -9,6 +9,10 @@ export const TIME_ZONE = 'Asia/Dhaka';
 export const TIME_ZONE_LABEL = 'Dhaka time';
 export const DEFAULT_MIN_PRICE_PER_KWH = 4.63;
 export const DEFAULT_MAX_PRICE_PER_KWH = 17.35;
+// Bangladesh grid CO2 emission factor (demo assumption: kg CO2 per kWh).
+export const CO2_FACTOR_KG_PER_KWH = 0.62;
+export const BD_SIMULATION_DISCLAIMER =
+  'Peer-to-peer energy trading in this app is a course simulation, not an approved Bangladesh utility service.';
 
 const TAKA_NUMBER_FORMAT = new Intl.NumberFormat('en-IN', {
   minimumFractionDigits: 2,
