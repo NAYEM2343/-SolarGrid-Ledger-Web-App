@@ -68,7 +68,7 @@ export default function UserShell() {
                 <span className="role-tag">{actor.role}</span>
                 <span className="actor-chip-name">{actor.name}</span>
                 <strong>
-                  <CountUp value={num(actor.walletBalance ?? actor.wallet_balance)} decimals={2} suffix=" SC" />
+                  <CountUp value={num(actor.walletBalance ?? actor.wallet_balance)} format={credits} />
                 </strong>
               </div>
             )}

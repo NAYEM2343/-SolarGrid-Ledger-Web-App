@@ -58,7 +58,7 @@ export function createWalletsRouter({ operationsRepository, tradeService, identi
 
       sendSuccess(res, {
         data: items,
-        meta: { total, limit, offset, currency: 'SC', ...sourceMeta() },
+        meta: { total, limit, offset, currency: 'BDT', ...sourceMeta() },
       });
     }),
   );
@@ -125,7 +125,7 @@ export function createWalletsRouter({ operationsRepository, tradeService, identi
           total: combined.length,
           limit,
           offset,
-          currency: 'SC',
+          currency: 'BDT',
           unionSources: ['energy_ledger', 'wallet_transactions'],
           ...sourceMeta(),
         },

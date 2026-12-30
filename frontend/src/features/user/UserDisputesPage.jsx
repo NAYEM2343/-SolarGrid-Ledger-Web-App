@@ -129,7 +129,7 @@ export default function UserDisputesPage() {
                   <th scope="col">Reason</th>
                   <th scope="col">Status</th>
                   <th scope="col">Resolution</th>
-                  <th scope="col">Raised (UTC)</th>
+                  <th scope="col">Raised (Dhaka time)</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>

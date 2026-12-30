@@ -1,3 +1,4 @@
+import { BD_TIME_ZONE } from '../../../config/bdAssumptions.js';
 import { createHash } from 'node:crypto';
 import {
   buildActivity,
@@ -31,7 +32,8 @@ export function createReportingService({
     to: q.to,
     groupBy: q.groupBy,
     zoneId: q.zoneId,
-    timezone: 'UTC',
+    timezone: BD_TIME_ZONE,
+    timezoneLabel: 'Dhaka time',
     units: UNITS,
     basis,
     generatedAt: now().toISOString(),

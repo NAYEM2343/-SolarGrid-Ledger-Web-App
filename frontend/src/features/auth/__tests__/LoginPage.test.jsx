@@ -29,13 +29,13 @@ describe('LoginPage', () => {
     });
   });
 
-  it('renders demo accounts with SC credits, IDs, access codes, and disables suspended accounts', async () => {
+  it('renders demo accounts with taka balances, IDs, access codes, and disables suspended accounts', async () => {
     renderWithSession(<LoginPage />, {
       session: { actor: null, actorId: null, portal: null, isAuthenticated: false },
       route: '/login',
     });
     expect(await screen.findByText('Amina Rahman')).toBeInTheDocument();
-    expect(screen.getByText('538.75 SC')).toBeInTheDocument();
+    expect(screen.getByText('৳538.75')).toBeInTheDocument();
     expect(screen.getByText(/#1 · SG-ABC234/)).toBeInTheDocument();
     const suspendedBtn = screen.getByText('Selina Karim').closest('button');
     expect(suspendedBtn).toBeDisabled();

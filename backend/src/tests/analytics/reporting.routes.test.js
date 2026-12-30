@@ -33,7 +33,8 @@ test('GET /energy returns the contract shape with demo label and units', async (
     assert.equal(body.data.periods.length, 7);
     assert.equal(body.meta.demoData, true);
     assert.equal(body.meta.units.energy, 'kWh');
-    assert.equal(body.meta.timezone, 'UTC');
+    assert.equal(body.meta.timezone, 'Asia/Dhaka');
+    assert.equal(body.meta.timezoneLabel, 'Dhaka time');
   });
 });
 

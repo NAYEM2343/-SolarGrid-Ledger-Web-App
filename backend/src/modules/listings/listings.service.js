@@ -1,6 +1,7 @@
 import { PRICE_UNIT } from '../../shared/constants.js';
 import { LISTING_SELLER_ROLES } from '../../shared/constants.js';
 import { toMilliKwh } from '../../shared/energy.js';
+import { formatTaka } from '../../shared/money.js';
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 
 export function createListingsService({
@@ -65,11 +66,11 @@ export function createListingsService({
       throw new AppError(
         400,
         'TARIFF_PRICE_OUT_OF_RANGE',
-        `Price ${pricePerKwh.toFixed(2)} SC/kWh is outside your zone tariff range (${tariff.minPricePerKwh.toFixed(2)}–${tariff.maxPricePerKwh.toFixed(2)} SC/kWh for ${tariff.planName}).`,
+        `Price ${formatTaka(pricePerKwh)}/kWh is outside your zone tariff range (${formatTaka(tariff.minPricePerKwh)}–${formatTaka(tariff.maxPricePerKwh)}/kWh for ${tariff.planName}).`,
         [
           {
             field: 'pricePerKwh',
-            message: `Must be between ${tariff.minPricePerKwh.toFixed(2)} and ${tariff.maxPricePerKwh.toFixed(2)} SC/kWh (${tariff.planName}).`,
+            message: `Must be between ${formatTaka(tariff.minPricePerKwh)} and ${formatTaka(tariff.maxPricePerKwh)}/kWh (${tariff.planName}).`,
           },
         ],
       );

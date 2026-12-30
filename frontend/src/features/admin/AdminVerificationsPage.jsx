@@ -206,7 +206,7 @@ export default function AdminVerificationsPage() {
             <thead>
               <tr>
                 <th scope="col">ID</th>
-                <th scope="col">Recorded (UTC)</th>
+                <th scope="col">Recorded (Dhaka time)</th>
                 <th scope="col">Participant</th>
                 <th scope="col">Zone</th>
                 <th scope="col" className="num">Gen (kWh)</th>

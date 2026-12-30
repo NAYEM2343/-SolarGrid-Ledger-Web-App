@@ -392,7 +392,7 @@ export default function AdminOperationsPage() {
                   <th scope="col">Severity</th>
                   <th scope="col">Zone / Meter</th>
                   <th scope="col">Notes</th>
-                  <th scope="col">Started (UTC)</th>
+                  <th scope="col">Started (Dhaka time)</th>
                   <th scope="col">Status</th>
                   <th scope="col">Action</th>
                 </tr>
@@ -482,7 +482,7 @@ export default function AdminOperationsPage() {
             <div className="section-head">
               <div>
                 <h2 className="btn-with-icon"><AwardIcon size={17} /> <span>Issue Carbon Certificate</span></h2>
-                <p>Computes verified solar generation inside the UTC date window multiplied by the zone&apos;s tariff CO₂ factor.</p>
+                <p>Computes verified solar generation inside the Dhaka time date window multiplied by the zone&apos;s tariff CO₂ factor.</p>
               </div>
             </div>
             <form className="reading-form-grid" onSubmit={submitIssueCert}>
@@ -495,11 +495,11 @@ export default function AdminOperationsPage() {
                 </select>
               </label>
               <label>
-                Period Start (UTC)
+                Period Start (Dhaka time)
                 <input type="date" value={certStart} onChange={(e) => setCertStart(e.target.value)} required />
               </label>
               <label>
-                Period End (UTC)
+                Period End (Dhaka time)
                 <input type="date" value={certEnd} onChange={(e) => setCertEnd(e.target.value)} required />
               </label>
               <button type="submit" className="btn-primary" disabled={busy}>
@@ -566,7 +566,7 @@ export default function AdminOperationsPage() {
                     <th scope="col">Code</th>
                     <th scope="col">Prosumer</th>
                     <th scope="col">Zone</th>
-                    <th scope="col">Period (UTC)</th>
+                    <th scope="col">Period (Dhaka time)</th>
                     <th scope="col" className="num">Verified kWh</th>
                     <th scope="col" className="num">Factor</th>
                     <th scope="col" className="num">CO₂ Offset</th>
@@ -697,7 +697,7 @@ export default function AdminOperationsPage() {
                 />
               </label>
               <label>
-                Min Price (SC / kWh)
+                Min Price (৳ / kWh)
                 <input
                   type="number"
                   step="0.01"
@@ -709,7 +709,7 @@ export default function AdminOperationsPage() {
                 />
               </label>
               <label>
-                Max Price (SC / kWh)
+                Max Price (৳ / kWh)
                 <input
                   type="number"
                   step="0.01"
@@ -721,7 +721,7 @@ export default function AdminOperationsPage() {
                 />
               </label>
               <label>
-                Utility Feed-In Rate (SC / kWh)
+                Utility Feed-In Rate (৳ / kWh)
                 <input
                   type="number"
                   step="0.01"

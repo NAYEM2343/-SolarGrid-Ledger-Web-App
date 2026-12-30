@@ -147,7 +147,7 @@ export default function Ledger() {
               <span className="kpi-icon is-rose"><WalletIcon size={16} /></span>
             </div>
             <div className="kpi-val">
-              <CountUp value={num(summary.spentCredits ?? summary.totalSpent)} decimals={2} suffix=" SC" />
+              <CountUp value={num(summary.spentCredits ?? summary.totalSpent)} format={credits} />
             </div>
           </SpotlightCard>
 
@@ -157,7 +157,7 @@ export default function Ledger() {
               <span className="kpi-icon is-amber"><WalletIcon size={16} /></span>
             </div>
             <div className="kpi-val amber">
-              <CountUp value={num(summary.earnedCredits ?? summary.totalEarned)} decimals={2} suffix=" SC" />
+              <CountUp value={num(summary.earnedCredits ?? summary.totalEarned)} format={credits} />
             </div>
           </SpotlightCard>
         </section>
@@ -198,7 +198,7 @@ export default function Ledger() {
                     <th scope="col" className="num">Amount</th>
                     <th scope="col" className="num">Balance After</th>
                     <th scope="col">Description</th>
-                    <th scope="col">Date (UTC)</th>
+                    <th scope="col">Date (Dhaka time)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -237,7 +237,7 @@ export default function Ledger() {
                     <th scope="col">Ref</th>
                     <th scope="col" className="num">Amount</th>
                     <th scope="col">Summary</th>
-                    <th scope="col">Date (UTC)</th>
+                    <th scope="col">Date (Dhaka time)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -279,7 +279,7 @@ export default function Ledger() {
                     <th scope="col">Zone</th>
                     <th scope="col" className="num">Quantity</th>
                     <th scope="col" className="num">Amount</th>
-                    <th scope="col">Date (UTC)</th>
+                    <th scope="col">Date (Dhaka time)</th>
                     <th scope="col">Audit Note</th>
                     <th scope="col">Action</th>
                   </tr>

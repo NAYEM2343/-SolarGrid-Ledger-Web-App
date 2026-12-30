@@ -150,6 +150,10 @@ describe('config', () => {
         poolSize: 10,
       },
       reportingAliasSalt: 'change-me-demo-salt',
+      tariffLimits: {
+        minPricePerKwh: 4.63,
+        maxPricePerKwh: 17.35,
+      },
       autoTelemetry: {
         enabled: true,
         intervalSec: 30,

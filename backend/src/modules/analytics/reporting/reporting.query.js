@@ -1,3 +1,4 @@
+import { BD_UTC_OFFSET_MS } from '../../../config/bdAssumptions.js';
 import { DAY_MS, formatIsoDate, parseIsoDate } from './reporting.dates.js';
 import { DEFAULT_RANGE_DAYS, GROUP_BY, MAX_RANGE_DAYS } from './reporting.constants.js';
 import { validationError } from './reporting.errors.js';
@@ -7,7 +8,10 @@ const isBlank = (v) => v === undefined || v === '';
 
 export function parseReportQuery(query = {}, { now = new Date() } = {}) {
   const details = [];
-  const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const dhakaNow = new Date(now.getTime() + BD_UTC_OFFSET_MS);
+  const todayMs =
+    Date.UTC(dhakaNow.getUTCFullYear(), dhakaNow.getUTCMonth(), dhakaNow.getUTCDate()) -
+    BD_UTC_OFFSET_MS;
 
   const readDate = (field, fallback) => {
     if (isBlank(query[field])) return fallback;

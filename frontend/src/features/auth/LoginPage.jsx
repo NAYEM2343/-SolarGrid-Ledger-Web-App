@@ -39,7 +39,7 @@ function TopologyPreview({ zones, residentCount, isAdmin }) {
         <span className="topo-card__label">Microgrid Ledger Topology</span>
         <span className="topo-card__live">
           <i className="pulse-dot" />
-          UTC Synced
+          Dhaka time synced
         </span>
       </div>
 
@@ -303,7 +303,7 @@ export default function LoginPage() {
               </motion.span>
             </h1>
             <p className="login-sub">
-              Microgrid telemetry tracking, server-quoted peer-to-peer solar trading in demo Solar Credits (SC),
+              Microgrid telemetry tracking, server-quoted peer-to-peer solar trading in Bangladesh taka (৳, demo money),
               and an append-only settlement ledger with strict role-scoped portals.
             </p>
           </div>

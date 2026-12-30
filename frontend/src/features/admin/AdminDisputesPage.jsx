@@ -139,7 +139,7 @@ export default function AdminDisputesPage() {
                   <th scope="col" className="num">Amount</th>
                   <th scope="col">Reason</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Raised (UTC)</th>
+                  <th scope="col">Raised (Dhaka time)</th>
                   <th scope="col">Actions</th>
                 </tr>
               </thead>

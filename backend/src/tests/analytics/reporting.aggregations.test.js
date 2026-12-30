@@ -22,12 +22,12 @@ const listing = (at, kwh, over = {}) => ({
   id: 'l', sellerId: 'p1', zoneId: 'z1', quantityKwh: kwh, remainingKwh: kwh, status: 'open', createdAt: at, ...over,
 });
 
-test('date range boundaries: from-day start included, day after to excluded', () => {
+test('date range boundaries (Asia/Dhaka): from-day start included, day after to excluded', () => {
   const readings = [
-    reading('2026-11-30T23:59:59.999Z', 1),
-    reading('2026-12-01T00:00:00.000Z', 2),
-    reading('2026-12-03T23:59:59.999Z', 4),
-    reading('2026-12-04T00:00:00.000Z', 8),
+    reading('2026-11-30T17:59:59.999Z', 1), // 2026-11-30 23:59:59.999 Dhaka time (excluded)
+    reading('2026-11-30T18:00:00.000Z', 2), // 2026-12-01 00:00:00.000 Dhaka time (included)
+    reading('2026-12-03T17:59:59.999Z', 4), // 2026-12-03 23:59:59.999 Dhaka time (included)
+    reading('2026-12-03T18:00:00.000Z', 8), // 2026-12-04 00:00:00.000 Dhaka time (excluded)
   ];
   const r = buildEnergySeries(readings, q({ from: '2026-12-01', to: '2026-12-03' }));
   assert.equal(r.totals.generatedKwh, 6);

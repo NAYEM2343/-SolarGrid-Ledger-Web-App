@@ -220,7 +220,7 @@ export default function Market() {
       return setErr('Quantity must be between 0.001 and 100,000 kWh (up to 3 decimals).');
     }
     if (!Number.isFinite(priceVal) || priceVal < 0.01 || priceVal > 1000) {
-      return setErr('Unit price must be between 0.01 and 1,000 SC per kWh.');
+      return setErr('Unit price must be between ৳4.63 and ৳17.35 per kWh.');
     }
     if (!Number.isFinite(hoursVal) || hoursVal < 1 || hoursVal > 720) {
       return setErr('Validity window must be between 1 and 720 hours (30 days max).');
@@ -277,7 +277,7 @@ export default function Market() {
       return setEditErr(`Quantity must exceed the ${num(editing.soldKwh).toFixed(3)} kWh already sold.`);
     }
     if (!Number.isFinite(priceVal) || priceVal < 0.01 || priceVal > 1000) {
-      return setEditErr('Price must be between 0.01 and 1,000 SC per kWh.');
+      return setEditErr('Price must be between ৳4.63 and ৳17.35 per kWh.');
     }
     const patch = { quantityKwh: qtyVal, pricePerKwh: priceVal };
     if (editExpiresAt) {
@@ -334,7 +334,7 @@ export default function Market() {
             <span className="header-meta-text">
               {meta.total} {status === 'all' ? 'total' : status} {meta.total === 1 ? 'listing' : 'listings'}
             </span>
-            <span className="header-meta-text">All prices quoted server-side in demo Solar Credits (SC)</span>
+            <span className="header-meta-text">All prices quoted server-side in Bangladesh taka (৳, demo money)</span>
           </div>
         </div>
         <MagneticTabs
@@ -374,7 +374,7 @@ export default function Market() {
             </select>
           </label>
           <label>
-            Min Price (SC)
+            Min Price (৳)
             <input
               type="number"
               step="0.01"
@@ -385,7 +385,7 @@ export default function Market() {
             />
           </label>
           <label>
-            Max Price (SC)
+            Max Price (৳)
             <input
               type="number"
               step="0.01"
@@ -595,7 +595,7 @@ export default function Market() {
               />
             </label>
             <label>
-              Price per kWh (SC)
+              Price per kWh (৳)
               <input
                 name="price"
                 type="number"
@@ -609,7 +609,7 @@ export default function Market() {
               />
               {zoneTariff && (
                 <span className="field-hint mono">
-                  Tariff range: {num(zoneTariff.minPricePerKwh).toFixed(2)}–{num(zoneTariff.maxPricePerKwh).toFixed(2)} SC/kWh
+                  Tariff range: {credits(num(zoneTariff.minPricePerKwh))}–{credits(num(zoneTariff.maxPricePerKwh))}/kWh
                 </span>
               )}
             </label>
@@ -797,7 +797,7 @@ export default function Market() {
                 />
               </label>
               <label>
-                Unit Price (SC / kWh)
+                Unit Price (৳ / kWh)
                 <input
                   type="number"
                   step="0.01"
@@ -809,12 +809,12 @@ export default function Market() {
                 />
                 {zoneTariff && (
                   <span className="field-hint mono">
-                    Allowed ({zoneTariff.planName}): {num(zoneTariff.minPricePerKwh).toFixed(2)}–{num(zoneTariff.maxPricePerKwh).toFixed(2)} SC/kWh
+                    Allowed ({zoneTariff.planName}): {credits(num(zoneTariff.minPricePerKwh))}–{credits(num(zoneTariff.maxPricePerKwh))}/kWh
                   </span>
                 )}
               </label>
               <label>
-                Expires At (UTC)
+                Expires At (Dhaka time)
                 <input
                   type="datetime-local"
                   value={editExpiresAt}
@@ -847,7 +847,7 @@ export default function Market() {
                 ['Quantity', `${pendingCreate.quantityKwh.toFixed(3)} kWh`],
                 ['Unit Price', `${credits(pendingCreate.pricePerKwh)} / kWh`],
                 ['Duration', `${pendingCreate.hours} hours`],
-                ['Expires (UTC)', formatUtcDateTime(pendingCreate.expiresAt)],
+                ['Expires (Dhaka time)', formatUtcDateTime(pendingCreate.expiresAt)],
               ]
             : []
         }

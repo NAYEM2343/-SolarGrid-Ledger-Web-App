@@ -110,7 +110,7 @@ export default function UserImpactPage() {
         <div className="section-head">
           <div>
             <h2>Neighborhood Solar Generation</h2>
-            <p>Verified output by zone in the default 30-day UTC reporting window.</p>
+            <p>Verified output by zone in the default 30-day Dhaka time reporting window.</p>
           </div>
           <span className="badge info">0.45 kg CO₂ / kWh est.</span>
         </div>
@@ -120,7 +120,7 @@ export default function UserImpactPage() {
         ) : !zoneRows.length ? (
           <div className="empty-state">
             <strong>No zone generation recorded</strong>
-            <span>Verified readings in the last 30 UTC days will appear here.</span>
+            <span>Verified readings in the last 30 days (Dhaka time) will appear here.</span>
           </div>
         ) : (
           <div className="meter-stack">
@@ -203,7 +203,7 @@ export default function UserImpactPage() {
                 <th scope="col" className="num">Generated (kWh)</th>
                 <th scope="col" className="num">Surplus (kWh)</th>
                 <th scope="col" className="num">Trades</th>
-                <th scope="col" className="num">Settled (SC)</th>
+                <th scope="col" className="num">Settled (৳, demo)</th>
               </tr>
             </thead>
             <tbody>

@@ -1,19 +1,90 @@
 const BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000').replace(/\/$/, '');
 
-// Demo credits unit (Solar Credits — fictional course-demo units, not real currency).
-export const CREDITS_UNIT = 'SC';
-export const credits = (n) => `${Number(n || 0).toFixed(2)} ${CREDITS_UNIT}`;
-export const money = credits;
+// Bangladesh taka (BDT — fictional demo money, not real currency).
+export const CURRENCY_CODE = 'BDT';
+export const CURRENCY_SYMBOL = '৳';
+export const CURRENCY_LABEL = 'BDT (demo money)';
+export const CREDITS_UNIT = CURRENCY_SYMBOL;
+export const TIME_ZONE = 'Asia/Dhaka';
+export const TIME_ZONE_LABEL = 'Dhaka time';
+export const DEFAULT_MIN_PRICE_PER_KWH = 4.63;
+export const DEFAULT_MAX_PRICE_PER_KWH = 17.35;
+
+const TAKA_NUMBER_FORMAT = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const DHAKA_DT_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+const DHAKA_DT_SEC_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+/** Formats demo money in Bangladesh taka: 123456.78 -> "৳1,23,456.78", -93.66 -> "-৳93.66". */
+export function formatTaka(n) {
+  const value = Number(n);
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '';
+  return `${sign}${CURRENCY_SYMBOL}${TAKA_NUMBER_FORMAT.format(Math.abs(safe))}`;
+}
+
+export const credits = formatTaka;
+export const money = formatTaka;
 export const num = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) : fb);
-export const nowUtcInput = () => new Date().toISOString().slice(0, 16);
+
+function formatDhakaParts(formatter, date) {
+  const parts = Object.fromEntries(formatter.formatToParts(date).map((p) => [p.type, p.value]));
+  const hour = parts.hour === '24' ? '00' : parts.hour;
+  const time = parts.second !== undefined ? `${hour}:${parts.minute}:${parts.second}` : `${hour}:${parts.minute}`;
+  return `${parts.year}-${parts.month}-${parts.day} ${time}`;
+}
+
+export function nowDhakaInput(now = new Date()) {
+  const [datePart, timePart] = formatDhakaParts(DHAKA_DT_FORMAT, now).split(' ');
+  return `${datePart}T${timePart}`;
+}
+
+// Legacy alias kept for compatibility.
+export const nowUtcInput = nowDhakaInput;
+
+/** Converts a datetime-local string entered in Dhaka time (+06:00) to a UTC ISO string. */
+export function dhakaInputToUtcIso(localValue) {
+  if (!localValue) return '';
+  const s = String(localValue).trim();
+  if (/Z$|[+-]\d{2}:\d{2}$/.test(s)) return new Date(s).toISOString();
+  const normalized = s.length === 16 ? `${s}:00.000+06:00` : `${s}+06:00`;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+}
+
 export const makeKey = (p = 'trade') => `${p}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-export function formatUtcDateTime(value, withSeconds = false) {
+export function formatDhakaDateTime(value, withSeconds = false) {
   if (!value) return '—';
-  const s = String(value);
-  const len = withSeconds ? 19 : 16;
-  return `${s.slice(0, len).replace('T', ' ')} UTC`;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const text = formatDhakaParts(withSeconds ? DHAKA_DT_SEC_FORMAT : DHAKA_DT_FORMAT, date);
+  return `${text} ${TIME_ZONE_LABEL}`;
 }
+
+// Keep alias so any unmigrated caller still renders Dhaka time cleanly.
+export const formatUtcDateTime = formatDhakaDateTime;
 
 export function formatExpiry(iso, nowMs = Date.now()) {
   if (!iso) return '—';

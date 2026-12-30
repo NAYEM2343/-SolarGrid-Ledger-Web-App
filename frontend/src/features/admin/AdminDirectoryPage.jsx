@@ -552,7 +552,7 @@ export default function AdminDirectoryPage() {
             ) : (
               <>
                 <p id={addDescId} className="modal-desc">
-                  Create a new active resident account. The <strong>User ID</strong>, <strong>0.00 SC</strong> balance (schema default), and unique access code (<code>SG-XXXXXX</code>) are assigned automatically on creation.
+                  Create a new active resident account. The <strong>User ID</strong>, <strong>৳0.00</strong> balance (demo money, schema default), and unique access code (<code>SG-XXXXXX</code>) are assigned automatically on creation.
                 </p>
                 <form className="modal-form" onSubmit={submitNewUser} noValidate>
                   <div className="field-group">

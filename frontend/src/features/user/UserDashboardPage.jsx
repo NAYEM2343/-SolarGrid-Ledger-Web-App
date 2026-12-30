@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  credits,
+  dhakaInputToUtcIso,
   fetchAllParticipantReadings,
   formatUtcDateTime,
   api,
@@ -28,11 +30,7 @@ import Street from '../../components/data-display/Street.jsx';
 const PAGE_SIZE = 10;
 
 function toUtcIso(localValue) {
-  const raw = String(localValue || '').trim();
-  if (!raw) return '';
-  if (/(?:Z|[+-]\d{2}:\d{2})$/.test(raw)) return new Date(raw).toISOString();
-  const normalized = raw.length === 16 ? `${raw}:00Z` : `${raw}Z`;
-  return new Date(normalized).toISOString();
+  return dhakaInputToUtcIso(localValue);
 }
 
 export default function UserDashboardPage() {
@@ -195,7 +193,7 @@ export default function UserDashboardPage() {
     const useVal = Number(useInput);
     const socVal = socInput.trim() === '' ? null : Number(socInput);
 
-    if (!recordedAt) return setError('Provide a UTC timestamp for the meter reading.');
+    if (!recordedAt) return setError('Provide a Dhaka time timestamp for the meter reading.');
     if (!Number.isFinite(genVal) || genVal < 0 || genVal > 10000) {
       return setError('Generated energy must be between 0 and 10,000 kWh.');
     }
@@ -383,7 +381,7 @@ export default function UserDashboardPage() {
                 <span className="badge ok">Active Tariff</span>
               </div>
               <div className="hardware-meta mono">
-                <span>Range: {num(myTariff.minPricePerKwh).toFixed(2)}–{num(myTariff.maxPricePerKwh).toFixed(2)} SC/kWh</span>
+                <span>Range: {credits(num(myTariff.minPricePerKwh))}–{credits(num(myTariff.maxPricePerKwh))}/kWh</span>
                 <span>CO₂: {num(myTariff.co2FactorKgPerKwh).toFixed(3)} kg/kWh</span>
               </div>
             </SpotlightCard>
@@ -404,7 +402,7 @@ export default function UserDashboardPage() {
 
         <form className="reading-form-grid" onSubmit={submit} noValidate={false}>
           <label>
-            Timestamp (UTC)
+            Timestamp (Dhaka time)
             <input
               type="datetime-local"
               name="recordedAt"
@@ -498,7 +496,7 @@ export default function UserDashboardPage() {
             <caption className="sr-only">Personal meter reading history</caption>
             <thead>
               <tr>
-                <th scope="col">Recorded (UTC)</th>
+                <th scope="col">Recorded (Dhaka time)</th>
                 <th scope="col" className="num">Generated (kWh)</th>
                 <th scope="col" className="num">Consumed (kWh)</th>
                 <th scope="col" className="num">Net (kWh)</th>

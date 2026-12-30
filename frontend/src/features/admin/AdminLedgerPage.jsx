@@ -135,7 +135,7 @@ export default function AdminLedgerPage() {
                     <th scope="col">Zone</th>
                     <th scope="col" className="num">Quantity</th>
                     <th scope="col" className="num">Amount</th>
-                    <th scope="col">Date (UTC)</th>
+                    <th scope="col">Date (Dhaka time)</th>
                     <th scope="col">Status</th>
                     <th scope="col">Reversal Ref</th>
                     <th scope="col">Reason</th>

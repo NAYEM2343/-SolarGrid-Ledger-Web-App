@@ -2,8 +2,8 @@ export const DEMO_LABEL =
   'Demo data: fictional participants, readings, listings and trades for course demonstration only.';
 export const UNITS = Object.freeze({
   energy: 'kWh',
-  money: 'demo credits',
-  price: 'demo credits per kWh',
+  money: 'BDT (demo money)',
+  price: 'BDT per kWh (demo money)',
 });
 export const GROUP_BY = Object.freeze(['day', 'week', 'month']);
 export const MAX_RANGE_DAYS = 366;

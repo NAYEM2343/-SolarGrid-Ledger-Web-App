@@ -1,3 +1,8 @@
+import {
+  DEFAULT_MAX_PRICE_PER_KWH,
+  DEFAULT_MIN_PRICE_PER_KWH,
+} from './bdAssumptions.js';
+
 const DATA_SOURCES = ['mock', 'mysql'];
 
 // Pure function of the environment so tests can pass their own values.
@@ -66,6 +71,12 @@ export function loadConfig(env = process.env) {
   const autoTelemetryMaxTicks =
     Number.isFinite(rawAutoMaxTicks) && rawAutoMaxTicks > 0 ? Math.min(1000, rawAutoMaxTicks) : 40;
 
+  const rawMinPrice = Number(env.TARIFF_MIN_PRICE_BDT ?? DEFAULT_MIN_PRICE_PER_KWH);
+  const rawMaxPrice = Number(env.TARIFF_MAX_PRICE_BDT ?? DEFAULT_MAX_PRICE_PER_KWH);
+  const minPricePerKwh = Number.isFinite(rawMinPrice) && rawMinPrice > 0 ? rawMinPrice : DEFAULT_MIN_PRICE_PER_KWH;
+  const maxPricePerKwh =
+    Number.isFinite(rawMaxPrice) && rawMaxPrice > minPricePerKwh ? rawMaxPrice : DEFAULT_MAX_PRICE_PER_KWH;
+
   return {
     port,
     nodeEnv,
@@ -73,6 +84,10 @@ export function loadConfig(env = process.env) {
     dataSource,
     db,
     reportingAliasSalt: env.REPORTING_ALIAS_SALT ?? 'change-me-demo-salt',
+    tariffLimits: {
+      minPricePerKwh,
+      maxPricePerKwh,
+    },
     autoTelemetry: {
       enabled: autoTelemetryEnabled,
       intervalSec: autoTelemetryIntervalSec,

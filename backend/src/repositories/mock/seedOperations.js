@@ -3,13 +3,18 @@
 // domain tables (smart_meters, tariff_plans, wallet_transactions,
 // grid_maintenance_logs, trade_disputes, carbon_certificates).
 
+import {
+  DEFAULT_MAX_PRICE_PER_KWH,
+  DEFAULT_MIN_PRICE_PER_KWH,
+} from '../../config/bdAssumptions.js';
+
 export const SEED_TARIFF_PLANS = [
   {
     id: 1,
     zoneId: 1,
     planName: 'Riverside Community TOU',
-    minPricePerKwh: 1.0,
-    maxPricePerKwh: 100.0,
+    minPricePerKwh: DEFAULT_MIN_PRICE_PER_KWH,
+    maxPricePerKwh: DEFAULT_MAX_PRICE_PER_KWH,
     utilityFeedInRate: 5.5,
     co2FactorKgPerKwh: 0.45,
     effectiveFrom: '2026-11-01T00:00:00.000Z',
@@ -20,8 +25,8 @@ export const SEED_TARIFF_PLANS = [
     id: 2,
     zoneId: 2,
     planName: 'Hillcrest Solar Standard',
-    minPricePerKwh: 1.0,
-    maxPricePerKwh: 100.0,
+    minPricePerKwh: DEFAULT_MIN_PRICE_PER_KWH,
+    maxPricePerKwh: DEFAULT_MAX_PRICE_PER_KWH,
     utilityFeedInRate: 5.25,
     co2FactorKgPerKwh: 0.45,
     effectiveFrom: '2026-11-01T00:00:00.000Z',
@@ -32,8 +37,8 @@ export const SEED_TARIFF_PLANS = [
     id: 3,
     zoneId: 3,
     planName: 'Lakeside Resilience Tariff',
-    minPricePerKwh: 1.0,
-    maxPricePerKwh: 100.0,
+    minPricePerKwh: DEFAULT_MIN_PRICE_PER_KWH,
+    maxPricePerKwh: DEFAULT_MAX_PRICE_PER_KWH,
     utilityFeedInRate: 5.0,
     co2FactorKgPerKwh: 0.45,
     effectiveFrom: '2026-11-01T00:00:00.000Z',
@@ -210,7 +215,7 @@ export const SEED_DISPUTES = [
     status: 'dismissed',
     reason: 'Checking cross-zone tariff calculation on settled trade.',
     resolvedBy: 10,
-    resolutionNote: 'Verified settlement matches 7.20 SC/kWh Lakeside listing.',
+    resolutionNote: 'Verified settlement matches ৳7.20/kWh Lakeside listing.',
     reversalLedgerId: null,
     createdAt: '2026-12-13T09:00:00.000Z',
     resolvedAt: '2026-12-13T16:00:00.000Z',
@@ -238,7 +243,7 @@ export function buildSeedWalletTransactions(participants) {
       amountSc: openCents / 100,
       direction: 'credit',
       balanceAfterSc: openCents / 100,
-      description: 'Opening demo Solar Credits allocation.',
+      description: 'Opening demo balance allocation (BDT demo money).',
       createdAt: '2026-11-01T00:00:00.000Z',
     });
     nextId += 1;

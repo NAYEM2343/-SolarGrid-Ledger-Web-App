@@ -105,7 +105,7 @@ export default function Analytics() {
           <BlurText text="Microgrid analytics & reports" />
           <div className="header-meta-row">
             <span className="header-meta-text">
-              Grouped by <strong className="cyan">{groupBy}</strong> · UTC window
+              Grouped by <strong className="cyan">{groupBy}</strong> · Dhaka time window
               {from || to ? ` (${from || 'auto'} to ${to || 'today'})` : ' (default last 30 days)'}
             </span>
           </div>
@@ -125,11 +125,11 @@ export default function Analytics() {
       <SpotlightCard className="section-card" spotlightColor="color-mix(in srgb, var(--cyan) 12%, transparent)">
         <div className="filter-grid">
           <label>
-            From (UTC)
+            From (Dhaka time)
             <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label>
-            To (UTC)
+            To (Dhaka time)
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
           <label>
@@ -274,7 +274,7 @@ export default function Analytics() {
                 <th scope="col" className="num">Surplus (kWh)</th>
                 <th scope="col" className="num">Trades</th>
                 <th scope="col" className="num">Volume (kWh)</th>
-                <th scope="col" className="num">Settled (SC)</th>
+                <th scope="col" className="num">Settled (৳, demo)</th>
               </tr>
             </thead>
             <tbody>

@@ -62,7 +62,7 @@ describe('Ledger (Resident Portal)', () => {
     expect(await screen.findByText('Reversed Trade')).toBeInTheDocument();
     expect(screen.getAllByText(/Reverses #9/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Meter dispute/i).length).toBeGreaterThan(0);
-    expect(screen.getByText('85.00 SC')).toBeInTheDocument();
+    expect(screen.getByText('৳85.00')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete|Edit|Reverse/i })).not.toBeInTheDocument();
   });
 

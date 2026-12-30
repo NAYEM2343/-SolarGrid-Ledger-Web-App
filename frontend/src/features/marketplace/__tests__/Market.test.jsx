@@ -98,7 +98,7 @@ describe('Market', () => {
     await screen.findByText('Imran Chowdhury');
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview Trade' }));
-    expect(await screen.findByText('530.75 SC')).toBeInTheDocument();
+    expect(await screen.findByText('৳530.75')).toBeInTheDocument();
     expect(screen.getByText('59.000 kWh')).toBeInTheDocument();
 
     const confirmBtn = screen.getByRole('button', { name: 'Confirm Atomic Trade' });
@@ -118,7 +118,7 @@ describe('Market', () => {
     await screen.findByText(/Amina Rahman/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    const priceField = screen.getByLabelText('Unit Price (SC / kWh)');
+    const priceField = screen.getByLabelText('Unit Price (৳ / kWh)');
     fireEvent.change(priceField, { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
