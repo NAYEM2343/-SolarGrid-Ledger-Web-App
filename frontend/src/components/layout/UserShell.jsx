@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { formatHealthStatus, num } from '../../services/liveApi.js';
+import { credits, formatHealthStatus, num } from '../../services/liveApi.js';
 import ThemeSwitch from '../common/ThemeSwitch.jsx';
 import { useSession } from '../../services/session.jsx';
 import { CloseIcon, LogoutIcon, MenuIcon, SunIcon } from '../common/AppIcons.jsx';
